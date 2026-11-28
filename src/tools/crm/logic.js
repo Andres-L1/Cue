@@ -5,7 +5,9 @@
   const KINDS = ['students', 'lessons', 'payments', 'tasks'];
   const STATUSES = ['programada', 'hecha', 'cancelada'];
   const TASK_KINDS = ['posicion', 'partida'];
-  const DEFAULT_SETTINGS = { teacher: '', currency: '€', reminderDays: 21, lowBalance: 1 };
+  // notifyMinutes (v1.5.1): archivos antiguos sin el campo toman el valor por defecto; no cambia VERSION.
+  const DEFAULT_SETTINGS = { teacher: '', currency: '€', reminderDays: 21, lowBalance: 1, notifyMinutes: 10 };
+  const SERIES_MAX = 52;
 
   const fail = (msg) => { throw new Error(msg); };
   const pad = (n) => String(n).padStart(2, '0');
@@ -87,14 +89,18 @@
     return v;
   }
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : fail('Datos no válidos.'));
+  // Compatibilidad hacia delante (v1.5.1): cada limpiador devuelve { ...original, ...campos conocidos validados }, así que los
+  // campos desconocidos (de una 1.5.x posterior que no sube version) se conservan tal cual y los conocidos se validan igual de estrictos.
 
   function cleanSettings(v) {
     const s = { ...DEFAULT_SETTINGS, ...obj(v || {}) };
     return {
+      ...s,
       teacher: text(s.teacher, 120, 'el nombre del profesor'),
       currency: text(s.currency, 3, 'la moneda', true),
       reminderDays: int(s.reminderDays, 1, 365, 'Los días de recordatorio'),
       lowBalance: int(s.lowBalance, 0, 100, 'El aviso de saldo bajo'),
+      notifyMinutes: int(s.notifyMinutes, 0, 240, 'El aviso antes de cada clase (minutos)'),
     };
   }
   function cleanStudent(v, ctx) {
@@ -102,6 +108,7 @@
     let lichess = text(v.lichess, 60, 'el usuario de Lichess').replace(/^https?:\/\/(www\.)?lichess\.org\/@\//i, '').replace(/^@/, '');
     if (lichess && !/^[A-Za-z0-9_-]{2,30}$/.test(lichess)) fail('El usuario de Lichess no es válido.');
     return {
+      ...v,
       id: id(v.id, ctx),
       name: text(v.name, 120, 'el nombre', true),
       lichess,
@@ -109,7 +116,7 @@
       goals: text(v.goals, 2000, 'el texto de objetivos'),
       contact: text(v.contact, 200, 'el contacto'),
       notes: list(v.notes, 2000, 'las notas').map((n) => (obj(n), {
-        id: id(n.id, ctx), date: date(n.date, 'de la nota', ctx.today), text: text(n.text, 5000, 'el texto de la nota', true),
+        ...n, id: id(n.id, ctx), date: date(n.date, 'de la nota', ctx.today), text: text(n.text, 5000, 'el texto de la nota', true),
       })),
       active: v.active !== false,
       createdAt: date(v.createdAt, 'de alta', ctx.today),
@@ -118,16 +125,22 @@
   function cleanLesson(v, ctx) {
     obj(v);
     if (!isTime(v.time)) fail('La hora de la clase no es válida (HH:MM).');
-    return {
+    const out = {
+      ...v,
       id: id(v.id, ctx), studentId: student(ctx, v.studentId), date: date(v.date, 'de la clase'), time: v.time,
       minutes: int(v.minutes, 1, 600, 'La duración (minutos)', 60),
       status: oneOf(v.status, STATUSES, 'Estado de la clase', 'programada'),
       note: text(v.note, 2000, 'la nota de la clase'),
     };
+    // seriesId (opcional, v1.5.1): clase generada por una serie semanal. Los archivos antiguos no lo tienen.
+    delete out.seriesId;
+    if (v.seriesId != null && v.seriesId !== '') out.seriesId = id(v.seriesId, {});
+    return out;
   }
   function cleanPayment(v, ctx) {
     obj(v);
     return {
+      ...v,
       id: id(v.id, ctx), studentId: student(ctx, v.studentId), date: date(v.date, 'del cobro'),
       amount: int(v.amount, 0, 1e8, 'El importe (céntimos)'),
       lessons: int(v.lessons, 0, 1000, 'El número de clases', 0),
@@ -140,6 +153,7 @@
     if (link && !/^https?:\/\/\S+$/i.test(link)) fail('El enlace debe empezar por https://');
     const seen = new Set();
     return {
+      ...v,
       id: id(v.id, ctx),
       title: text(v.title, 200, 'el título', true),
       kind: oneOf(v.kind, TASK_KINDS, 'Tipo de tarea', 'posicion'),
@@ -152,7 +166,7 @@
         const sid = student(ctx, a.studentId);
         if (seen.has(sid)) fail('La tarea está asignada dos veces al mismo alumno.');
         seen.add(sid);
-        return { studentId: sid, date: date(a.date, 'de asignación', ctx.today), done: a.done === true };
+        return { ...a, studentId: sid, date: date(a.date, 'de asignación', ctx.today), done: a.done === true };
       }),
     };
   }
@@ -170,10 +184,11 @@
   }
 
   // Valida un archivo o copia completos. No inventa ids: los datos guardados siempre los tienen.
+  // Campos desconocidos (en la raíz y en cada registro) se conservan; solo version > 1 se rechaza como «más nueva».
   function normalize(raw, today = todayISO()) {
     const src = migrate(raw);
     const ctx = { today, studentIds: new Set() };
-    const out = { version: VERSION, settings: cleanSettings(src.settings) };
+    const out = { ...src, version: VERSION, settings: cleanSettings(src.settings) };
     for (const kind of KINDS) {
       const ids = new Set();
       out[kind] = list(src[kind], 1e6, kind).map((item, i) => {
@@ -195,9 +210,47 @@
     return normalize(raw, today);
   }
 
-  // Aplica un cambio. m = { kind, op: 'upsert'|'delete'|'set', item?, id? }. Devuelve { data, id } sin tocar `data`.
+  // ---------- Clases recurrentes (v1.5.1) ----------
+  // Una serie se guarda como clases concretas con el mismo seriesId (no hay «regla» guardada, el archivo sigue en versión 1).
+  const isoWeekday = (iso) => ((new Date(toUTC(iso)).getUTCDay() + 6) % 7) + 1; // lunes 1 … domingo 7
+  // spec = { studentId, weekdays: [1..7], time, minutes, start, until? | count?, note? }
+  // → { dates (clases nuevas), skipped (ya existía una clase del alumno a esa fecha y hora), truncated (fin por fecha recortado a 52), item }
+  // count y el máximo de 52 cuentan las fechas de la serie, también las que ya existían.
+  function planSeries(data, spec) {
+    obj(spec);
+    if (!data.students.some((s) => s.id === spec.studentId)) fail('Elige un alumno.');
+    const days = Array.isArray(spec.weekdays) ? [...new Set(spec.weekdays.map(Number))] : [];
+    if (!days.length || days.some((d) => !Number.isInteger(d) || d < 1 || d > 7)) fail('Elige al menos un día de la semana.');
+    if (!isTime(spec.time)) fail('La hora de la clase no es válida (HH:MM).');
+    const minutes = int(spec.minutes, 1, 600, 'La duración (minutos)', 60);
+    const start = date(spec.start, 'de inicio');
+    const byCount = spec.until == null || spec.until === '';
+    const count = byCount ? int(spec.count, 1, SERIES_MAX, 'El número de clases') : SERIES_MAX;
+    const until = byCount ? null : date(spec.until, 'de fin');
+    if (until && until < start) fail('La fecha de fin es anterior a la de inicio.');
+    const taken = new Set(data.lessons.filter((l) => l.studentId === spec.studentId).map((l) => l.date + ' ' + l.time));
+    const dates = [], skipped = [];
+    let truncated = false;
+    for (let d = start; !until || d <= until; d = addDays(d, 1)) {
+      if (!days.includes(isoWeekday(d))) continue;
+      if (dates.length + skipped.length >= count) { truncated = !byCount; break; }
+      (taken.has(d + ' ' + spec.time) ? skipped : dates).push(d);
+    }
+    return { dates, skipped, truncated, item: { studentId: spec.studentId, time: spec.time, minutes, note: text(spec.note, 2000, 'la nota de la clase') } };
+  }
+  // La clase y las siguientes de su serie (por fecha y hora), incluida ella. Sin serie: solo ella.
+  function seriesFollowing(data, lesson) {
+    if (!lesson.seriesId) return [lesson];
+    const k = lesson.date + lesson.time;
+    return data.lessons.filter((l) => l.seriesId === lesson.seriesId && l.date + l.time >= k).sort(byDateTime);
+  }
+
+  // Aplica un cambio. m = { kind, op: 'upsert'|'delete'|'set'|'series', item?, id?, scope? }. Devuelve { data, id } sin tocar `data`.
   // upsert sin id crea (ctx.newId); con id fusiona con el existente (permite cambios parciales, p. ej. { id, status }).
   // Borrar un alumno borra también sus clases, cobros y asignaciones de tareas.
+  // Clases: op 'series' crea una serie (item = spec de planSeries; devuelve también created y skipped).
+  // scope 'following' en delete/upsert de una clase con serie: también las siguientes de la serie, nunca las ya hechas.
+  // En upsert solo se copian a las siguientes los campos cambiados entre hora, duración, estado (salvo «hecha») y nota.
   function applyMutation(data, m, ctx) {
     obj(m);
     const today = ctx.today || todayISO();
@@ -207,6 +260,23 @@
     }
     if (!KINDS.includes(m.kind)) fail('Tipo de dato no válido.');
     const items = data[m.kind];
+    const cleanCtx = () => ({ today, newId: ctx.newId, studentIds: new Set(data.students.map((s) => s.id)) });
+    if (m.op === 'series') {
+      if (m.kind !== 'lessons') fail('Operación no válida.');
+      const p = planSeries(data, m.item);
+      if (!p.dates.length) fail('No hay clases nuevas que crear: ya existen todas o el periodo no incluye esos días.');
+      const seriesId = ctx.newId ? ctx.newId() : fail('Falta el identificador.');
+      const cctx = cleanCtx();
+      const created = p.dates.map((d) => cleanLesson({ ...p.item, date: d, status: 'programada', seriesId }, cctx));
+      return { data: { ...data, lessons: [...items, ...created] }, id: seriesId, created: created.length, skipped: p.skipped.length };
+    }
+    const following = m.kind === 'lessons' && m.scope === 'following';
+    if (m.op === 'delete' && following) {
+      const l = items.find((x) => x.id === m.id) || fail('Ese elemento ya no existe.');
+      const gone = new Set(seriesFollowing(data, l).filter((x) => x.status !== 'hecha').map((x) => x.id));
+      if (!gone.size) fail('No hay clases que borrar: las ya hechas se conservan.');
+      return { data: { ...data, lessons: items.filter((x) => !gone.has(x.id)) }, id: m.id, count: gone.size };
+    }
     if (m.op === 'delete') {
       if (!items.some((x) => x.id === m.id)) fail('Ese elemento ya no existe.');
       const next = { ...data, [m.kind]: items.filter((x) => x.id !== m.id) };
@@ -222,10 +292,16 @@
     const item = obj(m.item);
     const i = item.id ? items.findIndex((x) => x.id === item.id) : -1;
     if (item.id && i < 0) fail('Ese elemento ya no existe.');
-    const cctx = { today, newId: ctx.newId, studentIds: new Set(data.students.map((s) => s.id)) };
+    const cctx = cleanCtx();
     const clean = CLEAN[m.kind](i < 0 ? item : { ...items[i], ...item }, cctx);
-    const nextItems = items.slice();
+    let nextItems = items.slice();
     if (i < 0) nextItems.push(clean); else nextItems[i] = clean;
+    if (following && i >= 0 && items[i].seriesId) {
+      const orig = items[i], patch = {};
+      for (const k of ['time', 'minutes', 'status', 'note']) if (String(clean[k]) !== String(orig[k]) && !(k === 'status' && clean[k] === 'hecha')) patch[k] = clean[k];
+      const others = new Set(seriesFollowing(data, orig).filter((x) => x.id !== orig.id && x.status !== 'hecha').map((x) => x.id));
+      nextItems = nextItems.map((x) => (others.has(x.id) ? cleanLesson({ ...x, ...patch }, cctx) : x));
+    }
     return { data: { ...data, [m.kind]: nextItems }, id: clean.id };
   }
 
@@ -327,8 +403,49 @@
     };
   }
 
+  // Recibo informativo de un cobro: nº derivado (fecha + orden entre los cobros de ese día, en el orden del archivo)
+  // y saldo del alumno tras ese cobro (clases pagadas hasta él − clases hechas hasta su fecha). No guarda nada.
+  function receiptInfo(data, paymentId) {
+    const p = data.payments.find((x) => x.id === paymentId) || fail('Ese cobro ya no existe.');
+    const s = data.students.find((x) => x.id === p.studentId) || fail('El alumno no existe.');
+    const idx = data.payments.indexOf(p);
+    const number = `${p.date.replace(/-/g, '')}-${pad(data.payments.filter((x) => x.date === p.date).indexOf(p) + 1)}`;
+    const paid = data.payments.reduce((t, x, i) => t + (x.studentId === p.studentId && (x.date < p.date || (x.date === p.date && i <= idx)) ? x.lessons : 0), 0);
+    const done = data.lessons.filter((l) => l.studentId === p.studentId && l.status === 'hecha' && l.date <= p.date).length;
+    return { number, payment: p, student: s, teacher: data.settings.teacher, balanceAfter: paid - done };
+  }
+
+  // ---------- Avisos del sistema (v1.5.1) ----------
+  // Hora local de la clase: new Date(a, m, d, h, min) aplica el horario de verano/invierno de ese día.
+  const lessonStart = (l) => new Date(+l.date.slice(0, 4), +l.date.slice(5, 7) - 1, +l.date.slice(8, 10), +l.time.slice(0, 2), +l.time.slice(3, 5));
+  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  // Resumen de las clases programadas que quedan hoy (null si no hay). Sin datos de contacto.
+  function todaySummary(data, now = new Date()) {
+    const today = todayISO(now), hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`, name = {};
+    for (const s of data.students) name[s.id] = s.name;
+    const list = data.lessons.filter((l) => l.date === today && l.status === 'programada' && l.time >= hm).sort(byDateTime);
+    if (!list.length) return null;
+    const shown = list.slice(0, 5).map((l) => `${l.time} ${name[l.studentId] || 'Alumno'}`).join(', ');
+    return { count: list.length, title: `Hoy tienes ${count(list.length, 'clase', 'clases')}`, body: shown + (list.length > 5 ? ` y ${list.length - 5} más.` : '.') };
+  }
+  // Clases programadas que empiezan dentro de settings.notifyMinutes y no se han avisado (sent: Set de claves). 0 = sin avisos.
+  // La clave incluye fecha y hora: si la clase se cambia de hora, se vuelve a avisar.
+  function dueNotices(data, now = new Date(), sent = new Set()) {
+    const min = data.settings.notifyMinutes;
+    if (!min) return [];
+    const t = now.getTime(), today = todayISO(now), tomorrow = addDays(today, 1), name = {};
+    for (const s of data.students) name[s.id] = s.name;
+    return data.lessons.filter((l) => l.status === 'programada' && (l.date === today || l.date === tomorrow)).sort(byDateTime).flatMap((l) => {
+      const key = `${l.id}@${l.date}T${l.time}`, start = lessonStart(l).getTime();
+      if (sent.has(key) || t < start - min * 6e4 || t >= start) return [];
+      const left = Math.max(1, Math.ceil((start - t) / 6e4));
+      return [{ key, title: `Clase a las ${l.time}`, body: `${name[l.studentId] || 'Alumno'} · ${l.minutes} min · empieza en ${count(left, 'minuto', 'minutos')}.` }];
+    });
+  }
+
   const api = {
-    VERSION, STATUSES, TASK_KINDS, DEFAULT_SETTINGS,
+    VERSION, STATUSES, TASK_KINDS, DEFAULT_SETTINGS, SERIES_MAX,
+    isoWeekday, planSeries, seriesFollowing, receiptInfo, todaySummary, dueNotices,
     isDate, isTime, todayISO, addDays, dayDiff, weekStart, weekDays, monthGrid, inRange,
     parseEuros, formatEuros,
     empty, migrate, normalize, parseBackup, applyMutation,

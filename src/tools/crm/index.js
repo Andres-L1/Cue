@@ -1,9 +1,11 @@
-const { app, BrowserWindow, ipcMain, dialog, session, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, shell, Notification } = require('electron');
 const fs = require('fs/promises');
 const path = require('path');
 const L = require('./logic');
 const { createStore } = require('./store');
 const report = require('./report');
+const docs = require('./documents');
+const ics = require('./ics');
 const { finalFen } = require('../carousel/position');
 
 // Sesión propia en memoria para el CRM y sus informes: se bloquea toda petición que no sea a archivos locales.
@@ -34,7 +36,7 @@ function setupIpc() {
   const today = () => L.todayISO();
 
   handle('crm:data:get', () => state());
-  handle('crm:data:save', (m) => state({ id: store.mutate(m).id }));
+  handle('crm:data:save', (m) => { const r = store.mutate(m); return state({ id: r.id, created: r.created, skipped: r.skipped, count: r.count }); });
   handle('crm:position', (text) => ({ ok: true, fen: finalFen(text) }));
   handle('crm:open-link', async (url) => {
     if (!/^https?:\/\/\S+$/i.test(String(url))) throw new Error('El enlace no es válido.');
@@ -61,20 +63,74 @@ function setupIpc() {
   handle('crm:backup:list', () => ({ ok: true, backups: store.list() }));
   handle('crm:backup:restore', (name) => { store.restore(name); return state(); });
 
-  handle('crm:report:pdf', async (o) => {
-    const data = store.get();
-    const opts = report.checkOpts(o, data);
-    const html = report.buildHtml(data, opts);
-    const { canceled, filePath } = await dialog.showSaveDialog(win, {
-      title: 'Guardar informe', defaultPath: report.fileName(data, opts), filters: [{ name: 'PDF', extensions: ['pdf'] }],
-    });
+  // HTML ya validado → diálogo de guardado → PDF (ventana oculta sin red) → disco.
+  async function savePdf(html, title, defaultPath, open) {
+    const { canceled, filePath } = await dialog.showSaveDialog(win, { title, defaultPath, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (canceled || !filePath) return { ok: false, canceled: true };
     const pdf = await report.toPdf(html, PARTITION);
     try { await fs.writeFile(filePath, pdf); } catch { throw new Error('No se pudo guardar el PDF en esa ubicación. Elige otra.'); }
-    if (o && o.open === true) shell.openPath(filePath);
+    if (open === true) shell.openPath(filePath);
     return { ok: true, file: filePath };
+  }
+  handle('crm:report:pdf', (o) => {
+    const data = store.get();
+    const opts = report.checkOpts(o, data);
+    return savePdf(report.buildHtml(data, opts), 'Guardar informe', report.fileName(data, opts), o && o.open);
+  });
+  handle('crm:sheet:pdf', (o) => {
+    const data = store.get();
+    const opts = docs.checkSheetOpts(o, data); // FEN no válida → error antes de abrir el diálogo
+    return savePdf(docs.sheetHtml(data, opts), 'Guardar hoja de ejercicios', docs.sheetFileName(opts), o && o.open);
+  });
+  handle('crm:receipt:pdf', (o) => {
+    const data = store.get(), id = o && o.paymentId;
+    return savePdf(docs.receiptHtml(data, id), 'Guardar recibo', docs.receiptFileName(data, id), o && o.open);
+  });
+  handle('crm:ics:export', async (o) => {
+    const data = store.get();
+    const opts = ics.checkOpts(o, data, today());
+    const { text, count } = ics.buildIcs(data, opts);
+    if (!count) throw new Error('No hay clases en ese periodo.');
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: 'Exportar agenda a calendario', defaultPath: ics.fileName(today()), filters: [{ name: 'Calendario', extensions: ['ics'] }],
+    });
+    if (canceled || !filePath) return { ok: false, canceled: true };
+    try { await fs.writeFile(filePath, text, 'utf8'); } catch { throw new Error('No se pudo guardar el calendario en esa ubicación. Elige otra.'); }
+    return { ok: true, file: filePath, count };
   });
 }
+
+// ---------- Avisos del sistema (solo mientras la ventana del CRM está abierta) ----------
+// Resumen de las clases de hoy la primera vez que se abre el CRM cada día y un aviso N minutos antes de cada clase
+// (settings.notifyMinutes; 0 = ninguno). El texto lleva hora y nombre del alumno, nunca su contacto. Nada va a logs.
+let ticker = null;
+let summaryDay = '';
+const sent = new Set();
+function toast(title, body) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body, icon: path.join(__dirname, '..', '..', '..', 'build', 'icon.png') });
+  n.on('click', () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
+  n.show();
+}
+function tick() {
+  let data;
+  try { data = store.get(); } catch { return; } // el error ya lo ve la interfaz
+  if (!data.settings.notifyMinutes) return;
+  const now = new Date(), day = L.todayISO(now);
+  if (summaryDay !== day) {
+    summaryDay = day;
+    const s = L.todaySummary(data, now);
+    if (s) toast(s.title, s.body);
+  }
+  for (const n of L.dueNotices(data, now, sent)) { sent.add(n.key); toast(n.title, n.body); }
+  if (sent.size > 2000) sent.clear();
+}
+function startNotices() {
+  if (ticker) return;
+  tick();
+  ticker = setInterval(tick, 30e3);
+}
+function stopNotices() { clearInterval(ticker); ticker = null; }
 
 function open() {
   if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
@@ -89,7 +145,8 @@ function open() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  win.on('closed', () => { win = null; });
+  win.webContents.once('did-finish-load', startNotices);
+  win.on('closed', () => { win = null; stopNotices(); });
 }
 
 module.exports = { open };

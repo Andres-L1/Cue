@@ -100,9 +100,28 @@
     });
   }
 
+  // Elegir una opción entre varias (p. ej. «Solo esta» / «Esta y las siguientes»). Esc o Cancelar → null. Foco en la primera.
+  function choose({ title, text, options }) {
+    return new Promise((resolve) => {
+      let value = null;
+      modal('confirm', (d) => {
+        const btns = options.map(([v, label, cls]) => h('button', { class: 'btn small ' + (cls || ''), type: 'button', text: label, onclick: () => { value = v; d.close(); } }));
+        add(d, [
+          h('h2', { id: 'chT', text: title }),
+          h('p', { id: 'chP', text }),
+          h('div', { class: 'row end' }, h('button', { class: 'btn small ghost', type: 'button', text: 'Cancelar', onclick: () => d.close() }), btns),
+        ]);
+        d.setAttribute('aria-labelledby', 'chT'); d.setAttribute('aria-describedby', 'chP');
+        d.addEventListener('close', () => resolve(value));
+        setTimeout(() => btns[0].focus());
+      });
+    });
+  }
+
   // Formulario en diálogo.
   // spec = { title, intro?, fields: [{ name, label, type, options?, required?, hint?, placeholder?, half?, mono?, rows?, show?(v), validate?(value, v) }],
-  //          values, submit: 'Guardar', onSubmit(v) → { ok, error?, field? }, onDelete?, deleteLabel? }
+  //          values, submit: 'Guardar', onSubmit(v) → { ok, error?, field? }, onDelete?, deleteLabel?, preview?(v) → texto en vivo }
+  // type 'checks': casillas de options; su valor es la lista de valores marcados.
   let uid = 0;
   function form(spec) {
     return modal('form-dlg', (d) => {
@@ -119,6 +138,9 @@
           input = h('select', { id }, fd.options.map(([val, lab]) => h('option', { value: val, text: lab })));
           input.value = v == null ? '' : v;
           if (input.selectedIndex < 0) input.selectedIndex = 0;
+        } else if (fd.type === 'checks') {
+          input = h('div', { class: 'checks' + (fd.inline ? ' inline-checks' : ''), role: 'group', 'aria-labelledby': id + 'l' },
+            fd.options.map(([val, lab]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', value: val, checked: (v || []).includes(val) }), h('span', { text: lab }))));
         } else if (fd.type === 'checkbox') input = h('input', { id, type: 'checkbox', checked: Boolean(v) });
         else input = h('input', {
           id, type: fd.type === 'money' ? 'text' : fd.type || 'text', inputmode: fd.type === 'money' ? 'decimal' : null,
@@ -126,7 +148,10 @@
         });
         const msg = h('p', { class: 'field-msg', id: id + 'm' });
         input.setAttribute('aria-describedby', id + 'm');
-        const wrap = fd.type === 'checkbox'
+        const wrap = fd.type === 'checks'
+          ? h('div', { class: 'field' + (fd.half ? ' half' : '') }, h('span', { class: 'flabel', id: id + 'l', text: fd.label + (fd.required ? ' *' : '') }), input,
+            fd.hint ? h('p', { class: 'field-hint', text: fd.hint }) : null, msg)
+          : fd.type === 'checkbox'
           ? h('div', { class: 'field check' + (fd.half ? ' half' : '') }, h('label', { for: id }, input, h('span', { text: fd.label })), msg)
           : h('div', { class: 'field' + (fd.half ? ' half' : '') }, h('label', { for: id, text: fd.label + (fd.required ? ' *' : '') }), input,
             fd.hint ? h('p', { class: 'field-hint', text: fd.hint }) : null, msg);
@@ -136,18 +161,22 @@
       }
       const values = () => {
         const o = {};
-        for (const k in els) { const { fd, input } = els[k]; o[k] = fd.type === 'checkbox' ? input.checked : fd.type === 'textarea' ? input.value : input.value.trim(); }
+        for (const k in els) { const { fd, input } = els[k]; o[k] = fd.type === 'checkbox' ? input.checked : fd.type === 'checks' ? [...input.querySelectorAll('input:checked')].map((i) => i.value) : fd.type === 'textarea' ? input.value : input.value.trim(); }
         return o;
       };
       const visible = (fd) => !fd.show || fd.show(values());
-      const refresh = () => { for (const k in els) els[k].wrap.hidden = !visible(els[k].fd); };
+      const preview = spec.preview ? h('p', { class: 'preview', role: 'status' }) : null;
+      const refresh = () => {
+        for (const k in els) els[k].wrap.hidden = !visible(els[k].fd);
+        if (preview) preview.textContent = spec.preview(values()) || '';
+      };
       f.addEventListener('change', refresh); f.addEventListener('input', refresh); refresh();
       const setMsg = (k, text) => {
         const e = els[k]; e.msg.textContent = text || '';
         const target = e.fd.type === 'select' ? e.wrap.querySelector('.cs-button') : e.input;
         target.setAttribute('aria-invalid', String(Boolean(text)));
       };
-      const focusField = (k) => { const e = els[k]; (e.fd.type === 'select' ? e.wrap.querySelector('.cs-button') : e.input).focus(); };
+      const focusField = (k) => { const e = els[k]; (e.fd.type === 'select' ? e.wrap.querySelector('.cs-button') : e.fd.type === 'checks' ? e.input.querySelector('input') : e.input).focus(); };
 
       const submit = h('button', { class: 'btn small', type: 'submit', text: spec.submit || 'Guardar' });
       f.addEventListener('submit', async (e) => {
@@ -159,7 +188,7 @@
           const { fd } = els[k];
           let m = '';
           if (visible(fd)) {
-            if (fd.required && (v[k] === '' || v[k] == null)) m = typeof fd.required === 'string' ? fd.required : `Falta ${fd.label.toLowerCase()}.`;
+            if (fd.required && (v[k] === '' || v[k] == null || (Array.isArray(v[k]) && !v[k].length))) m = typeof fd.required === 'string' ? fd.required : `Falta ${fd.label.toLowerCase()}.`;
             else if (fd.validate) m = fd.validate(v[k], v) || '';
           }
           setMsg(k, m);
@@ -179,7 +208,7 @@
       add(f, [
         h('h2', { id: titleId, text: spec.title }),
         spec.intro ? h('p', { class: 'dlg-intro', text: spec.intro }) : null,
-        grid, err,
+        grid, preview, err,
         h('div', { class: 'row end' },
           spec.onDelete ? h('button', { class: 'btn small ghost danger-text push', type: 'button', text: spec.deleteLabel || 'Borrar', onclick: async () => { if (await spec.onDelete()) d.close(); } }) : null,
           h('button', { class: 'btn small ghost', type: 'button', text: 'Cancelar', onclick: () => d.close() }),
@@ -190,5 +219,5 @@
     });
   }
 
-  window.CrmUI = { h, add, fmt, norm, notify, modal, ask, form, toDate };
+  window.CrmUI = { h, add, fmt, norm, notify, modal, ask, choose, form, toDate };
 })();

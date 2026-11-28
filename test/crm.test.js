@@ -91,7 +91,7 @@ d = apply(d, { kind: 'tasks', op: 'upsert', item: { id: task, assigned: [{ stude
 assert.strictEqual(d.tasks[0].assigned[0].done, true);
 
 d = apply(d, { kind: 'settings', op: 'set', item: { teacher: 'Andrés', reminderDays: '14' } }).data;
-assert.deepStrictEqual(d.settings, { teacher: 'Andrés', currency: '€', reminderDays: 14, lowBalance: 1 });
+assert.deepStrictEqual(d.settings, { teacher: 'Andrés', currency: '€', reminderDays: 14, lowBalance: 1, notifyMinutes: 10 });
 err(() => apply(d, { kind: 'settings', op: 'set', item: { lowBalance: -1 } }), /saldo bajo/);
 const before = JSON.stringify(d);
 try { apply(d, L1({ date: 'mal' })); } catch { /* esperado */ }

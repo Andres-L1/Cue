@@ -1,7 +1,7 @@
 // CRM: interfaz. Todo informativo: nada cobra ni envía. Datos vía window.crm (preload.js).
 (function () {
   const L = window.CrmLogic;
-  const { h, add, fmt, norm, notify, ask, form } = window.CrmUI;
+  const { h, add, fmt, norm, notify, ask, choose, form } = window.CrmUI;
   const $ = (id) => document.getElementById(id);
   const api = window.crm;
 
@@ -12,6 +12,8 @@
     alumnos: { q: '', filter: 'activos', sel: null },
     cobros: { q: '', low: false, limit: 100 },
     tareas: { q: '' },
+    hoja: { title: 'Hoja de ejercicios', studentId: '', solutions: true, open: true, taskIds: [] },
+    ics: { range: '90', from: '', to: '' },
     informe: { kind: 'gestion', studentId: '', period: 'mes', from: '', to: '', includePayments: false, open: true },
   };
   const STATUS = { programada: 'Programada', hecha: 'Hecha', cancelada: 'Cancelada' };
@@ -155,6 +157,7 @@
     l = l || { studentId: (preset && preset.studentId) || ui.agenda.student || ix().sorted[0].id, date: (preset && preset.date) || S.today, time: '17:00', minutes: 60, status: 'programada', note: '' };
     form({
       title: isNew ? 'Nueva clase' : 'Editar clase',
+      intro: l.seriesId ? 'Esta clase es de una serie semanal. Al guardar o borrar podrás elegir si el cambio se aplica también a las siguientes.' : null,
       values: { ...l, minutes: String(l.minutes) },
       fields: [
         { name: 'studentId', label: 'Alumno', type: 'select', options: studentOptions() },
@@ -164,8 +167,90 @@
         { name: 'status', label: 'Estado', type: 'select', half: true, options: Object.entries(STATUS) },
         { name: 'note', label: 'Nota de la clase', type: 'textarea', rows: 2, placeholder: 'Opcional: qué se vio, qué repasar…' },
       ],
-      onSubmit: (v) => save({ kind: 'lessons', op: 'upsert', item: { ...v, minutes: +v.minutes, ...(isNew ? {} : { id: l.id }) } }, isNew ? 'Clase creada.' : 'Clase guardada.', true),
-      onDelete: isNew ? null : () => remove('lessons', l.id, '¿Borrar la clase?', `${nameOf(l.studentId)} · ${fmt.long(l.date)} a las ${l.time}. Si no se dio, también puedes marcarla como cancelada.`),
+      onSubmit: async (v) => {
+        const item = { ...v, minutes: +v.minutes, ...(isNew ? {} : { id: l.id }) };
+        let scope = 'this';
+        if (!isNew && seriesRest(l) > 0) {
+          scope = await choose({ title: '¿Aplicar el cambio a la serie?', text: `Puedes cambiar solo esta clase o también las ${fmt.count(seriesRest(l), 'siguiente', 'siguientes')} de la serie que no están hechas (hora, duración, estado y nota; la fecha solo cambia en esta).`,
+            options: [['this', 'Solo esta'], ['following', 'Esta y las siguientes']] });
+          if (!scope) return { ok: false, canceled: true };
+        }
+        return save({ kind: 'lessons', op: 'upsert', item, scope }, isNew ? 'Clase creada.' : scope === 'following' ? 'Clase y siguientes de la serie guardadas.' : 'Clase guardada.', true);
+      },
+      onDelete: isNew ? null : () => deleteLesson(l),
+    });
+  }
+  // Clases de la misma serie posteriores a esta que no están hechas (las que cambiaría «esta y las siguientes»).
+  const seriesRest = (l) => L.seriesFollowing(S.data, l).filter((x) => x.id !== l.id && x.status !== 'hecha').length;
+  async function deleteLesson(l) {
+    const what = `${nameOf(l.studentId)} · ${fmt.long(l.date)} a las ${l.time}.`;
+    if (l.status === 'hecha' || !seriesRest(l)) return remove('lessons', l.id, '¿Borrar la clase?', `${what} Si no se dio, también puedes marcarla como cancelada.`);
+    const n = seriesRest(l) + 1;
+    const scope = await choose({ title: '¿Borrar la clase de la serie?', text: `${what} «Esta y las siguientes» borra ${fmt.count(n, 'clase', 'clases')} de la serie; las ya hechas se conservan. No se puede deshacer (salvo restableciendo una copia).`,
+      options: [['this', 'Solo esta', 'danger'], ['following', 'Esta y las siguientes', 'danger']] });
+    if (!scope) return false;
+    return (await save({ kind: 'lessons', op: 'delete', id: l.id, scope }, scope === 'following' ? `${fmt.count(n, 'clase borrada', 'clases borradas')}.` : 'Borrado.')).ok;
+  }
+
+  // Serie semanal: genera clases concretas (máx. 52) con vista previa antes de crear.
+  const WEEKDAYS = [['1', 'Lun'], ['2', 'Mar'], ['3', 'Mié'], ['4', 'Jue'], ['5', 'Vie'], ['6', 'Sáb'], ['7', 'Dom']];
+  function newSeries() {
+    if (needStudents()) return;
+    const start = S.today;
+    const spec = (v) => ({ studentId: v.studentId, weekdays: v.weekdays.map(Number), time: v.time, minutes: +v.minutes, start: v.start,
+      ...(v.end === 'until' ? { until: v.until } : { count: +v.count }) });
+    const plan = (v) => { try { return L.planSeries(S.data, spec(v)); } catch (e) { return { error: e.message }; } };
+    form({
+      title: 'Nueva serie de clases',
+      intro: 'Crea clases semanales concretas; después puedes cambiar o borrar cada una por separado.',
+      values: { studentId: ui.agenda.student || ix().sorted[0].id, weekdays: [String(L.isoWeekday(start))], time: '17:00', minutes: '60', start, end: 'count', count: '10', until: L.addDays(start, 90) },
+      fields: [
+        { name: 'studentId', label: 'Alumno', type: 'select', options: studentOptions() },
+        { name: 'weekdays', label: 'Días de la semana', type: 'checks', inline: true, options: WEEKDAYS, required: 'Elige al menos un día.' },
+        { name: 'time', label: 'Hora', type: 'time', half: true, required: 'Elige la hora.', validate: (v) => (L.isTime(v) ? '' : 'Hora no válida (HH:MM).') },
+        { name: 'minutes', label: 'Duración (minutos)', type: 'number', half: true, min: 1, max: 600, required: 'Escribe la duración.', validate: (v) => (/^\d+$/.test(v) && +v >= 1 && +v <= 600 ? '' : 'Entre 1 y 600 minutos.') },
+        { name: 'start', label: 'Desde', type: 'date', half: true, required: 'Elige la fecha de inicio.', validate: (v) => (L.isDate(v) ? '' : 'Fecha no válida.') },
+        { name: 'end', label: 'Termina', type: 'select', half: true, options: [['count', 'Tras un número de clases'], ['until', 'En una fecha']] },
+        { name: 'count', label: `Número de clases (máx. ${L.SERIES_MAX})`, type: 'number', half: true, min: 1, max: L.SERIES_MAX, show: (v) => v.end === 'count', required: 'Escribe cuántas clases.', validate: (v) => (/^\d+$/.test(v) && +v >= 1 && +v <= L.SERIES_MAX ? '' : `Entre 1 y ${L.SERIES_MAX}.`) },
+        { name: 'until', label: 'Hasta (incluido)', type: 'date', half: true, show: (v) => v.end === 'until', required: 'Elige la fecha de fin.', validate: (v, all) => (!L.isDate(v) ? 'Fecha no válida.' : v < all.start ? 'Es anterior a «Desde».' : '') },
+      ],
+      preview: (v) => {
+        if (!v.weekdays.length) return 'Elige al menos un día de la semana.';
+        const p = plan(v);
+        if (p.error) return p.error;
+        if (!p.dates.length) return p.skipped.length ? `Ya existen las ${p.skipped.length} clases de esa serie: no se creará ninguna.` : 'Ese periodo no incluye ninguno de los días elegidos.';
+        return `Se crearán ${fmt.count(p.dates.length, 'clase', 'clases')}: del ${fmt.date(p.dates[0])} al ${fmt.date(p.dates[p.dates.length - 1])}.`
+          + (p.skipped.length ? ` ${fmt.count(p.skipped.length, 'ya existía y no se duplica', 'ya existían y no se duplican')}.` : '')
+          + (p.truncated ? ` Se ha limitado a ${L.SERIES_MAX} clases; para más, crea otra serie después.` : '');
+      },
+      submit: 'Crear clases',
+      onSubmit: async (v) => {
+        const r = await save({ kind: 'lessons', op: 'series', item: spec(v) }, null, true);
+        if (r.ok) notify(`Serie creada: ${fmt.count(r.created, 'clase', 'clases')}${r.skipped ? ` (${r.skipped} ya existían)` : ''}.`);
+        return r;
+      },
+    });
+  }
+
+  // Exportar la agenda a un archivo de calendario (.ics) para Google Calendar, Outlook, etc.
+  function exportIcs() {
+    const o = ui.ics, sid = ui.agenda.student;
+    form({
+      title: 'Exportar agenda a calendario',
+      intro: `Crea un archivo .ics${sid ? ` solo con las clases de ${nameOf(sid)} (filtro de la agenda)` : ' con las clases de todos los alumnos'}. Lleva la hora, la duración y el nombre del alumno; no lleva contactos ni notas.`,
+      values: { range: o.range, from: o.from || S.today, to: o.to || L.addDays(S.today, 30) },
+      fields: [
+        { name: 'range', label: 'Periodo', type: 'select', options: [['90', 'Próximos 90 días'], ['otro', 'Elegir fechas']] },
+        { name: 'from', label: 'Desde', type: 'date', half: true, show: (v) => v.range === 'otro', required: 'Elige la fecha de inicio.', validate: (v) => (L.isDate(v) ? '' : 'Fecha no válida.') },
+        { name: 'to', label: 'Hasta (incluido)', type: 'date', half: true, show: (v) => v.range === 'otro', required: 'Elige la fecha de fin.', validate: (v, all) => (!L.isDate(v) ? 'Fecha no válida.' : v < all.from ? 'Es anterior a «Desde».' : '') },
+      ],
+      submit: 'Exportar .ics',
+      onSubmit: async (v) => {
+        Object.assign(o, v);
+        const r = await call(api.ics(v.range === 'otro' ? { from: v.from, to: v.to, studentId: sid } : { studentId: sid }), null, true);
+        if (r.ok) notify(`Calendario guardado (${fmt.count(r.count, 'clase', 'clases')}) en ${r.file}`);
+        return r;
+      },
     });
   }
   const setStatus = (l, status) => save({ kind: 'lessons', op: 'upsert', item: { id: l.id, status } }, `Clase marcada como ${STATUS[status].toLowerCase()}.`);
@@ -299,7 +384,8 @@
     const a = ui.agenda;
     a.date = a.date || S.today;
     if (a.student && !ix().byId.has(a.student)) a.student = '';
-    actions.append(btn('Nueva clase', () => editLesson(null, { date: a.mode === 'mes' && a.date.slice(0, 7) !== S.today.slice(0, 7) ? a.date.slice(0, 7) + '-01' : S.today }), 'btn small', 'a-lesson'));
+    actions.append(btn('Nueva clase', () => editLesson(null, { date: a.mode === 'mes' && a.date.slice(0, 7) !== S.today.slice(0, 7) ? a.date.slice(0, 7) + '-01' : S.today }), 'btn small', 'a-lesson'),
+      btn('Nueva serie', newSeries, 'btn small ghost', 'a-series'), btn('Exportar .ics', exportIcs, 'btn small ghost', 'a-ics'));
     const step = (n) => {
       if (a.mode === 'semana') a.date = L.addDays(a.date, 7 * n);
       else { const y = +a.date.slice(0, 4), m = +a.date.slice(5, 7) - 1 + n; a.date = `${y + Math.floor(m / 12)}-${String(((m % 12) + 12) % 12 + 1).padStart(2, '0')}-01`; }
@@ -472,7 +558,45 @@
       h('tbody', {}, pays.map((p) => h('tr', {},
         h('td', { text: fmt.date(p.date) }), showStudent ? h('td', {}, studentLink(p.studentId)) : null,
         h('td', { class: 'num', text: money(p.amount) }), h('td', { class: 'num', text: String(p.lessons) }), h('td', { class: 'note', text: p.note || '' }),
-        h('td', { class: 'acts' }, btn('Editar', () => editPayment(p), 'mini-btn', 'ep-' + p.id), btn('Borrar', () => deletePayment(p), 'mini-btn ghost danger-text', 'dp-' + p.id))))));
+        h('td', { class: 'acts' }, btn('Recibo', () => receipt(p), 'mini-btn ghost', 'rc-' + p.id), btn('Editar', () => editPayment(p), 'mini-btn', 'ep-' + p.id), btn('Borrar', () => deletePayment(p), 'mini-btn ghost danger-text', 'dp-' + p.id))))));
+  }
+
+  // Recibo informativo en PDF (no es una factura). Se abre al guardarlo.
+  async function receipt(p) {
+    const r = await call(api.receipt({ paymentId: p.id, open: true }), null);
+    if (r.ok) notify(`Recibo guardado en ${r.file}`);
+  }
+
+  // Hoja de ejercicios en PDF con varias posiciones (máx. 12) de la biblioteca.
+  function sheetDialog() {
+    const MAX = 12, o = ui.hoja;
+    const pos = S.data.tasks.filter((t) => t.kind === 'posicion' && t.fen).sort((a, b) => a.title.localeCompare(b.title, 'es'));
+    if (!pos.length) { notify('No hay posiciones (FEN) en la biblioteca. Crea una tarea de tipo «Posición».', 'error'); return; }
+    const ids = new Set(pos.map((t) => t.id));
+    form({
+      title: 'Hoja de ejercicios (PDF)',
+      intro: `Elige hasta ${MAX} posiciones. Cada una sale con su tablero y a quién le toca mover.`,
+      values: { taskIds: o.taskIds.filter((id) => ids.has(id)), title: o.title, studentId: o.studentId && ix().byId.has(o.studentId) ? o.studentId : '', solutions: o.solutions, open: o.open },
+      fields: [
+        { name: 'taskIds', label: 'Posiciones', type: 'checks', options: pos.map((t) => [t.id, t.title]), required: 'Elige al menos una posición.', validate: (v) => (v.length > MAX ? `Máximo ${MAX} posiciones (has elegido ${v.length}).` : '') },
+        { name: 'title', label: 'Título', required: 'Escribe un título.', validate: (v) => (v.length > 120 ? 'Máximo 120 caracteres.' : '') },
+        { name: 'studentId', label: 'Alumno (opcional)', type: 'select', options: studentOptions(['', 'Sin nombre (línea en blanco)']) },
+        { name: 'solutions', label: 'Añadir una página de soluciones con la nota de cada tarea', type: 'checkbox' },
+        { name: 'open', label: 'Abrir el PDF al terminar', type: 'checkbox' },
+      ],
+      preview: (v) => (v.taskIds.length ? `${fmt.count(v.taskIds.length, 'posición elegida', 'posiciones elegidas')} de ${MAX} como máximo.` : ''),
+      submit: 'Generar PDF',
+      onSubmit: async (v) => {
+        Object.assign(o, v);
+        for (const id of v.taskIds) { // FEN no válida: se avisa antes de generar
+          const t = pos.find((x) => x.id === id), r = await window.CrmBoard.resolve(t.fen);
+          if (!r || !r.ok) return { ok: false, field: 'taskIds', error: `La FEN de «${t.title}» no es válida: ${(r && r.error) || 'revísala en la tarea'}` };
+        }
+        const r = await call(api.sheet(v), null, true);
+        if (r.ok) notify(`Hoja guardada en ${r.file}`);
+        return r;
+      },
+    });
   }
 
   VIEWS.cobros = (root, actions) => {
@@ -506,6 +630,7 @@
   VIEWS.tareas = (root, actions) => {
     const t = ui.tareas;
     actions.append(btn('Nueva tarea', () => editTask(), 'btn small', 'a-task'));
+    if (S.data.tasks.some((x) => x.kind === 'posicion' && x.fen)) actions.append(btn('Hoja de ejercicios', sheetDialog, 'btn small ghost', 'a-sheet'));
     const q = norm(t.q);
     const tasks = S.data.tasks.filter((x) => !q || norm(`${x.title} ${x.note}`).includes(q)).sort((a, b) => a.title.localeCompare(b.title, 'es'));
     if (!S.data.tasks.length) { root.append(empty('La biblioteca está vacía. Añade posiciones (FEN) o partidas (PGN o enlace) para asignarlas a tus alumnos.', btn('Nueva tarea', () => editTask(), 'btn small', 'e-task'))); return; }
@@ -601,22 +726,25 @@
     const fTeacher = h('input', { id: 'setT', value: st.teacher, maxlength: 120, placeholder: 'Tu nombre (sale en los informes)' });
     const fDays = h('input', { id: 'setD', type: 'number', min: 1, max: 365, value: String(st.reminderDays) });
     const fLow = h('input', { id: 'setL', type: 'number', min: 0, max: 100, value: String(st.lowBalance) });
+    const fNot = h('input', { id: 'setN', type: 'number', min: 0, max: 240, value: String(st.notifyMinutes) });
     const msg = h('p', { class: 'form-error', role: 'alert' });
     add(prof, [
       h('h2', { text: 'Datos del profesor y avisos' }),
       h('div', { class: 'fields' },
         h('div', { class: 'field' }, h('label', { for: 'setT', text: 'Nombre del profesor' }), fTeacher),
         h('div', { class: 'field half' }, h('label', { for: 'setD', text: 'Días sin clase para recordar' }), fDays, h('p', { class: 'field-hint', text: 'Avisa si un alumno activo no tiene clase hecha ni programada en ese plazo.' })),
-        h('div', { class: 'field half' }, h('label', { for: 'setL', text: 'Aviso de saldo bajo (clases)' }), fLow, h('p', { class: 'field-hint', text: 'Avisa cuando el saldo es igual o menor.' }))),
+        h('div', { class: 'field half' }, h('label', { for: 'setL', text: 'Aviso de saldo bajo (clases)' }), fLow, h('p', { class: 'field-hint', text: 'Avisa cuando el saldo es igual o menor.' })),
+        h('div', { class: 'field half' }, h('label', { for: 'setN', text: 'Aviso del sistema antes de cada clase (min)' }), fNot, h('p', { class: 'field-hint', text: 'Con el CRM abierto: resumen de las clases de hoy al abrirlo y aviso antes de cada una. 0 = sin avisos.' }))),
       msg, h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn small', text: 'Guardar ajustes', 'data-k': 'set-save' })),
     ]);
     prof.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const d = fDays.value.trim(), l = fLow.value.trim();
+      const d = fDays.value.trim(), l = fLow.value.trim(), nm = fNot.value.trim();
       msg.textContent = !/^\d+$/.test(d) || +d < 1 || +d > 365 ? 'Los días de recordatorio deben ser un número entre 1 y 365.'
-        : !/^\d+$/.test(l) || +l > 100 ? 'El aviso de saldo bajo debe ser un número entre 0 y 100.' : '';
+        : !/^\d+$/.test(l) || +l > 100 ? 'El aviso de saldo bajo debe ser un número entre 0 y 100.'
+          : !/^\d+$/.test(nm) || +nm > 240 ? 'El aviso antes de cada clase debe ser un número entre 0 y 240 minutos.' : '';
       if (msg.textContent) return;
-      const r = await save({ kind: 'settings', op: 'set', item: { teacher: fTeacher.value.trim(), reminderDays: +d, lowBalance: +l } }, 'Ajustes guardados.', true);
+      const r = await save({ kind: 'settings', op: 'set', item: { teacher: fTeacher.value.trim(), reminderDays: +d, lowBalance: +l, notifyMinutes: +nm } }, 'Ajustes guardados.', true);
       if (!r.ok) msg.textContent = r.error;
     });
 

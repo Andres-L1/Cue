@@ -71,3 +71,15 @@ Decisiones tomadas al implementar:
 - Saldo bajo (cuadro y recordatorio): alumno activo con al menos una clase hecha y saldo ≤ `lowBalance`. «Sin clase»: activo, sin clase hecha en los últimos `reminderDays` días (contando desde el alta) y sin clase programada en los próximos `reminderDays`.
 - El informe de progreso no incluye el contacto ni las notas de cada clase (pueden ser internas). Cabecera oscura con la marca y cuerpo claro para que se pueda imprimir.
 - La ventana del CRM y la de los informes usan una sesión propia en memoria (`partition: 'crm'`) que cancela toda petición que no sea `file:`/`data:`, además de la CSP.
+
+## v1.5.1 (2026-11-28)
+
+Mismo archivo de datos (`version: 1`). Contrato en el comentario de `src/tools/crm/preload.js`.
+
+- **Compatibilidad hacia delante**: el lector conserva sin error los campos desconocidos de la raíz, `settings`, alumnos (y sus notas), clases, cobros y tareas (y sus asignaciones), también al guardar e importar. Los campos conocidos se siguen validando igual de estrictos (uno inválido aparta el archivo). Solo `version` > 1 se trata como «versión más nueva». Así una 1.5.x posterior puede añadir campos opcionales sin subir `version`.
+- **Clases recurrentes**: una serie genera clases concretas con `seriesId` (opcional; los archivos antiguos no lo tienen). Días de la semana, hora, duración, inicio y fin por fecha o por número (máx. 52 fechas por serie, contando las que ya existían). No duplica una clase del alumno a la misma fecha y hora. Vista previa antes de crear. Al editar o borrar una clase de una serie se elige «Solo esta» o «Esta y las siguientes»; en lote nunca se tocan las ya hechas y la fecha solo cambia en la clase editada.
+- **Hojas de ejercicios (PDF)**: desde Tareas, hasta 12 posiciones FEN; tablero en HTML con las piezas locales de Tablero a vídeo, girado hacia el bando que mueve; título, alumno opcional, fecha y página opcional de soluciones (nota de cada tarea). FEN no válida → error antes de generar. Módulo `documents.js`, que reutiliza `report.js`, `report.html` y `carousel/position.js` sin modificarlos.
+- **Recibos (PDF)**: botón «Recibo» en cada cobro. Nº = `AAAAMMDD-NN` (orden del cobro entre los de ese día, en el orden del archivo; si se borra uno anterior del mismo día, los siguientes cambian de número). Saldo tras el cobro = clases pagadas hasta ese cobro − clases hechas hasta su fecha. Pie: «Documento informativo, no es una factura». No se guarda nada.
+- **Calendario (.ics)**: RFC 5545 con hora flotante (sin zona), CRLF, plegado a 75 octetos, UID `<id>@crm.chedex.app`. Próximos 90 días o fechas elegidas; respeta el filtro de alumno de la Agenda. Sin contactos ni notas; canceladas como `STATUS:CANCELLED`.
+- **Avisos del sistema**: `settings.notifyMinutes` (0–240, por defecto 10; 0 = sin avisos). Solo con la ventana del CRM abierta: resumen de las clases que quedan hoy la primera vez que se abre cada día y un aviso N minutos antes de cada clase programada. Texto con hora y nombre, nunca contacto.
+- Tests: `test/crm-v151.test.js` (fines de mes y año, bisiesto, cambio de hora, acentos, listas vacías, compatibilidad hacia delante).
