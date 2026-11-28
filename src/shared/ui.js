@@ -1,6 +1,13 @@
-// CRM: utilidades de interfaz (DOM, formatos, avisos y diálogos). Los datos del usuario se insertan siempre como texto.
+// Chedex · utilidades de interfaz comunes de las herramientas (CRM, Torneos): DOM, formatos, avisos y diálogos.
+// Los datos del usuario se insertan siempre como texto. Expone window.ChedexUI.
 (function () {
-  const L = window.CrmLogic;
+  // Fecha ISO real (AAAA-MM-DD). Misma regla que CrmLogic.isDate, copiada para no depender de ninguna herramienta.
+  function isDate(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof s === 'string' ? s : '');
+    if (!m) return false;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+  }
 
   // h('button', { class, text, onclick, 'aria-label': … }, …hijos). Nunca usa innerHTML.
   const PROPS = new Set(['value', 'checked', 'disabled', 'hidden', 'selected', 'tabIndex']);
@@ -37,7 +44,7 @@
   };
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const fmt = {
-    date: (iso) => (L.isDate(iso) ? FMT.short.format(toDate(iso)) : '—'),
+    date: (iso) => (isDate(iso) ? FMT.short.format(toDate(iso)) : '—'),
     dm: (iso) => FMT.dm.format(toDate(iso)),
     long: (iso) => cap(FMT.long.format(toDate(iso))),
     wdm: (iso) => cap(FMT.wdm.format(toDate(iso))),
@@ -219,5 +226,5 @@
     });
   }
 
-  window.CrmUI = { h, add, fmt, norm, notify, modal, ask, choose, form, toDate };
+  window.ChedexUI = { h, add, fmt, norm, notify, modal, ask, choose, form, toDate };
 })();

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Sin red: solo archivos propios; imágenes data: permitidas. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+  <title>Chedex · Torneos</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="side">
+      <header class="brand">
+        <img class="logo" src="../../../shared/logo.png" alt="">
+        <span class="wordmark">che<em>dex</em></span>
+        <span class="tag">TORNEOS</span>
+      </header>
+      <nav id="nav" class="nav" aria-label="Torneos">
+        <button type="button" data-view="inicio" data-k="nav-inicio"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Mis torneos</span></button>
+        <button type="button" data-view="asistente" data-k="nav-asistente"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>Crear torneo</span></button>
+        <p class="nav-label" id="recentLabel" hidden>Abiertos</p>
+        <div id="recent" class="recent" aria-labelledby="recentLabel"></div>
+      </nav>
+      <p class="foot"><span>Datos solo en este equipo</span><span>Sin conexión a internet</span></p>
+    </aside>
+
+    <main class="main" id="main">
+      <div id="banner" class="banner" role="alert" hidden></div>
+      <header class="top">
+        <div class="top-title">
+          <p class="eyebrow"><i></i><span id="viewEyebrow">Torneos</span></p>
+          <h1 id="viewTitle" tabindex="-1">Cargando…</h1>
+        </div>
+        <div id="viewActions" class="row"></div>
+      </header>
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="../../../shared/select.js"></script>
+  <!-- Utilidades de interfaz comunes de Chedex (h, formatos, avisos, diálogos). -->
+  <script src="../../../shared/ui.js"></script>
+  <script src="../logic.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,13 +1,10 @@
-// CRM (v1.5.1): hojas de ejercicios y recibos en PDF. El HTML es puro (se prueba con node); el PDF lo hace report.toPdf.
-// Reutiliza report.js (esc, estilos, toPdf con report.html) y carousel/position.js sin modificarlos. Todo texto del usuario pasa por esc().
+// CRM (v1.5.1): hojas de ejercicios y recibos en PDF. El HTML es puro (se prueba con node); el PDF lo hace el toPdf común.
+// Usa el PDF común (shared/pdf: esc, estilos base, toPdf) y carousel/position.js. Todo texto del usuario pasa por esc().
 const L = require('./logic');
-const report = require('./report');
 const { finalFen } = require('../carousel/position');
 
-const { esc } = report;
+const { esc, CSS: BASE_CSS } = require('../../shared/pdf');
 const MAX_POSITIONS = 12;
-// Mismos estilos que los informes: se toman de la página que genera report.js (no exporta su CSS).
-const BASE_CSS = report.buildHtml(L.empty(), { kind: 'gestion', from: '', to: '' }).match(/<style>([\s\S]*?)<\/style>/)[1];
 const CSS = BASE_CSS + `
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 18px; margin-top: 16px; }
 .pz { break-inside: avoid; }

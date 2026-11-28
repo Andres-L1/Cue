@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Ventana de proyección: sin red, solo archivos propios. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+  <title>Chedex · Proyección del torneo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="oscuro">
+  <header class="bar">
+    <img src="../../../shared/logo.png" alt="">
+    <div class="titles">
+      <p id="kicker" class="kicker">Torneo</p>
+      <h1 id="name">Chedex</h1>
+    </div>
+    <div id="timer" class="timer" role="timer" aria-live="off" hidden></div>
+  </header>
+  <main id="stage" class="stage" aria-live="polite"></main>
+  <p class="hint" id="hint">F · pantalla completa</p>
+  <script src="app.js"></script>
+</body>
+</html>

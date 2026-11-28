@@ -5,6 +5,7 @@ const tools = [
   { manifest: require('./board-video/manifest'), open: require('./board-video').open },
   { manifest: require('./carousel/manifest'), open: require('./carousel').open },
   { manifest: require('./crm/manifest'), open: require('./crm').open },
+  { manifest: require('./torneos/manifest'), open: require('./torneos').open },
 ];
 
 // Solo las del rol dado (etiqueta de visibilidad, no seguridad).

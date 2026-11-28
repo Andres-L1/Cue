@@ -33,6 +33,7 @@ app.whenReady().then(() => {
   ipcMain.handle('access:status', () => access.status());
   ipcMain.handle('access:link', (_e, code) => access.link(code));
   ipcMain.handle('access:unlink', () => access.unlink());
+  ipcMain.handle('access:refresh', () => access.refresh());
   ipcMain.handle('access:site', () => shell.openExternal(SITE_URL));
   createLauncher();
   access.init();

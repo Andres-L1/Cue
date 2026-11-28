@@ -1,7 +1,7 @@
 // CRM: interfaz. Todo informativo: nada cobra ni envía. Datos vía window.crm (preload.js).
 (function () {
   const L = window.CrmLogic;
-  const { h, add, fmt, norm, notify, ask, choose, form } = window.CrmUI;
+  const { h, add, fmt, norm, notify, ask, choose, form } = window.ChedexUI;
   const $ = (id) => document.getElementById(id);
   const api = window.crm;
 

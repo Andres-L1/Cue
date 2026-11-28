@@ -60,13 +60,16 @@ function createAccess({ file, safeStorage, send, fetchFn = fetch, now = Date.now
     if (r.result === 'valid') { saved.username = r.username; saved.role = r.role; saved.lastOk = now(); persist(); }
     if (r.result === 'invalid') { saved = { ...EMPTY }; persist(); return apply({ state: 'locked', reason: 'revoked' }); }
     apply(decide({ token: saved.token, result: r.result, lastOk: saved.lastOk }, now()));
+    return r.result;
   }
 
   return {
     status: () => status,
     init: async () => { load(); await recheck(); setInterval(recheck, RECHECK).unref(); },
-    // al volver a la ventana, se vuelve a comprobar si han pasado más de 10 min
-    onFocus: () => { if (now() - lastCheck > 10 * 60 * 1000) recheck(); },
+    // al volver a la ventana, se vuelve a comprobar si ha pasado más de 1 min
+    onFocus: () => { if (now() - lastCheck > 60 * 1000) recheck(); },
+    // botón «Actualizar acceso»: comprueba ya; devuelve 'valid' | 'invalid' | 'error'
+    refresh: async () => (await recheck()) || 'error',
     link: async (code) => {
       const token = String(code || '').trim();
       if (!/^[A-Za-z0-9_-]{20,128}$/.test(token)) return { ok: false, error: 'El código no es válido.' };

@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('launcher', {
     status: () => ipcRenderer.invoke('access:status'),
     link: (code) => ipcRenderer.invoke('access:link', code),
     unlink: () => ipcRenderer.invoke('access:unlink'),
+    refresh: () => ipcRenderer.invoke('access:refresh'),
     openSite: () => ipcRenderer.invoke('access:site'),
     onChange: (cb) => ipcRenderer.on('access:status', (_e, s) => cb(s)),
   },

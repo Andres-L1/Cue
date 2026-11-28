@@ -1,0 +1,5 @@
+Casos de prueba copiados (solo texto, sin binarios) de bbpPairings, de Bierema Boyz Programming:
+https://github.com/BieremaBoyzProgramming/bbpPairings
+Licencia Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0
+Archivos: dutch_2025_C5, dutch_2025_C9 e issue_7 (.input en formato TRF y .output.expected).
+Se usan sin modificar como datos de prueba de test/torneos-engine.test.js.

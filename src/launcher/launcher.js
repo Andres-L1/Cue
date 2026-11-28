@@ -130,6 +130,15 @@
   });
   $('pSite').addEventListener('click', () => window.launcher.access.openSite());
   $('pUnlink').addEventListener('click', () => window.launcher.access.unlink());
+  $('pRefresh').addEventListener('click', async () => {
+    const note = $('pRefreshNote');
+    $('pRefresh').disabled = true;
+    note.textContent = 'Comprobando…'; note.hidden = false;
+    const r = await window.launcher.access.refresh();
+    $('pRefresh').disabled = false;
+    note.textContent = r === 'valid' ? 'Acceso actualizado.' : r === 'invalid' ? '' : 'No se ha podido conectar con Chedex. Se mantiene tu acceso anterior.';
+    note.hidden = !note.textContent;
+  });
   $('profileBtn').addEventListener('click', showProfile);
   window.launcher.access.onChange(render);
   window.launcher.access.status().then(render);

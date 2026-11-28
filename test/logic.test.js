@@ -312,4 +312,21 @@ assert.strictEqual(CM.id, 'carousel');
 assert.strictEqual(CM.features.length, 4);
 assert.ok(CM.preview.startsWith('<svg') && CM.icon.startsWith('<svg'));
 
+// «Actualizar acceso»: el rol cambia al momento y, sin red, se mantiene el anterior.
+(async () => {
+  const os = require('os'), fs = require('fs'), path = require('path');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cue-')), 'access.json');
+  let reply = { ok: true, json: async () => ({ valid: true, username: 'Ana', role: 'admin' }) };
+  const acc = createAccess({ file, safeStorage: null, send: () => {}, fetchFn: async () => { if (reply.fail) throw new Error('red'); return reply; } });
+  await acc.link('b'.repeat(36) + 'ABCD');
+  assert.strictEqual(acc.status().role, 'admin');
+  reply = { ok: true, json: async () => ({ valid: true, username: 'Ana', role: 'profesor' }) };
+  assert.strictEqual(await acc.refresh(), 'valid');
+  assert.strictEqual(acc.status().role, 'profesor');
+  reply = { fail: true };
+  assert.strictEqual(await acc.refresh(), 'error');
+  assert.strictEqual(acc.status().role, 'profesor', 'sin red se mantiene el rol');
+  console.log('refresh OK');
+})();
+
 console.log('logic OK');
