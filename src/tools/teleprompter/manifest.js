@@ -12,6 +12,7 @@ module.exports = {
     'Pausa con un atajo, aunque estés en otra app',
     'Aviso de escritorio cuando el guion está listo',
   ],
+  roles: ['cliente', 'admin'],
   shortcuts: [
     { keys: ['Espacio'], label: 'Pausar / seguir' },
     { keys: ['↑', '↓'], label: 'Velocidad' },

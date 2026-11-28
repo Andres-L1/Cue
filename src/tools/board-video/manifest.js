@@ -19,6 +19,7 @@ module.exports = {
     'Tu firma en la cabecera y en la tarjeta final',
     'Tres ritmos y tablero desde blancas o negras',
   ],
+  roles: ['cliente', 'admin'],
   shortcuts: [],
   icon:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +

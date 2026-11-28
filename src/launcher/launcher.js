@@ -4,6 +4,7 @@
   let tools = [];
   let current = 0;
   let locked = true;
+  let role = null, listSeq = 0;
 
   function show(i) {
     current = i;
@@ -11,6 +12,7 @@
     [...nav.children].forEach((b, k) => b.classList.toggle('active', k === i));
     $('profileBtn').classList.remove('active');
     $('profile').hidden = true;
+    $('empty').hidden = true;
     $('detail').hidden = false;
     $('dKicker').textContent = `Herramienta ${String(i + 1).padStart(2, '0')}`;
     $('dName').textContent = t.name;
@@ -36,6 +38,7 @@
     [...nav.children].forEach((b) => b.classList.remove('active'));
     $('profileBtn').classList.add('active');
     $('detail').hidden = true;
+    $('empty').hidden = true;
     $('profile').hidden = false;
     if (locked) $('pCode').focus();
   }
@@ -43,6 +46,7 @@
   function launch() { if (!locked && tools[current]) window.launcher.launch(tools[current].id); }
 
   function build() {
+    current = 0;
     nav.replaceChildren(...tools.map((t, i) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'tool';
@@ -54,7 +58,9 @@
       b.addEventListener('dblclick', launch);
       return b;
     }));
-    if (tools.length && $('profile').hidden) show(0);
+    if (!$('profile').hidden) return;
+    if (tools.length) show(0);
+    else { $('detail').hidden = true; $('empty').hidden = false; } // rol sin herramientas
   }
 
   $('launch').addEventListener('click', launch);
@@ -84,7 +90,11 @@
   });
   window.launcher.version().then((v) => { $('ver').textContent = 'v' + v; });
 
-  window.launcher.list().then((l) => { tools = l; build(); });
+  // La lista depende del rol: se pide al empezar y cada vez que el rol cambia (sin reiniciar).
+  function loadTools() {
+    const seq = ++listSeq;
+    window.launcher.list().then((l) => { if (seq === listSeq) { tools = l; build(); } });
+  }
 
   // Acceso privado: sin código verificado de Chedex no se puede usar el launcher.
   const REASONS = {
@@ -94,6 +104,7 @@
   };
   function render(s) {
     locked = s.state !== 'ok';
+    if (s.role !== role) { role = s.role; loadTools(); }
     const user = s.username ? `@${s.username}` : '';
     $('profileUser').textContent = user || 'Sin vincular';
     $('pTitle').textContent = locked ? 'Vincula tu Launcher' : user || 'Cuenta vinculada';

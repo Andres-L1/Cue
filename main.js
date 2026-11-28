@@ -22,14 +22,14 @@ function createLauncher() {
 }
 
 app.whenReady().then(() => {
-  ipcMain.handle('tools:list', () => tools.list());
+  ipcMain.handle('tools:list', () => tools.list(access.status().role));
   access = createAccess({
     file: path.join(app.getPath('userData'), 'access.json'),
     safeStorage,
     send: (s) => { if (launcherWin && !launcherWin.isDestroyed()) launcherWin.webContents.send('access:status', s); },
   });
-  // Sin acceso verificado no se abre ninguna herramienta.
-  ipcMain.handle('tools:launch', (_e, id) => access.status().state === 'ok' && tools.launch(String(id)));
+  // Sin acceso verificado no se abre ninguna herramienta; y solo las del rol actual.
+  ipcMain.handle('tools:launch', (_e, id) => access.status().state === 'ok' && tools.launch(String(id), access.status().role));
   ipcMain.handle('access:status', () => access.status());
   ipcMain.handle('access:link', (_e, code) => access.link(code));
   ipcMain.handle('access:unlink', () => access.unlink());

@@ -12,6 +12,7 @@ module.exports = {
     'Frase destacada y colores de Chedex',
     'Tablero desde FEN o PGN y foto opcional',
   ],
+  roles: ['cliente', 'admin'],
   shortcuts: [],
   icon:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
