@@ -288,11 +288,43 @@ legend { padding: 0; margin-bottom: 8px; font: 500 10.5px var(--mono); letter-sp
 .warnbox b { color: var(--yellow); }
 .backups .tbl td:first-child { white-space: nowrap; }
 
+/* ---------- Plan de estudio (v1.5.2) ---------- */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tabs [role=tab] { cursor: pointer; padding: 9px 16px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 700 14px var(--font); margin-bottom: -1px; }
+.tabs [role=tab][aria-selected="true"] { color: var(--text); border-bottom-color: var(--orange); }
+.tabs [role=tab]:hover { color: var(--text); }
+.tabs [role=tab]:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; border-radius: 8px 8px 0 0; }
+.tabpanel { display: flex; flex-direction: column; gap: 16px; outline: none; }
+.pbar { display: flex; height: 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+.pbar i { display: block; height: 100%; background: var(--orange); }
+.pbar i.cur { background: rgba(238,123,48,.35); }
+.topics, .ptopics, .links { list-style: none; margin: 0; padding: 0; }
+.topics, .ptopics { display: flex; flex-direction: column; }
+.topic { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px 2px; border-top: 1px solid var(--line); font-size: 14px; }
+.topic:first-child, .ptopic:first-child { border-top: 0; }
+.topic-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.topic-main b { overflow-wrap: anywhere; }
+.topic-main small { color: var(--muted); font-size: 12px; }
+.topic.st-dominado .topic-main b { color: #c8c7c1; }
+.tstat { cursor: pointer; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font: 700 12px var(--font); white-space: nowrap; }
+.tstat.st-en-curso { color: var(--orange); border-color: rgba(238,123,48,.55); }
+.tstat.st-dominado { color: var(--green); border-color: rgba(111,207,151,.5); }
+.tstat:hover { border-color: var(--orange); }
+.tstat:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.links li { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 9px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; }
+.links .x { font-size: 15px; padding: 0 5px; }
+.ptopic { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 2px; border-top: 1px solid var(--line); }
+.rem.t-estancado .dot { background: var(--orange); }
+.rem.t-plan .dot { background: var(--green); }
+
 @container (max-width: 620px) {
   .lrow { grid-template-columns: 110px minmax(0, 1fr) auto; }
   .lrow .pill { display: none; }
   .rem { grid-template-columns: 10px minmax(0, 1fr); }
   .rem .acts { grid-column: 2; justify-content: flex-start; }
+  .topic { grid-template-columns: 100px minmax(0, 1fr); }
+  .topic .acts { grid-column: 2; justify-content: flex-start; }
 }
 
 /* ---------- Ventanas estrechas (hasta ~900 px) ---------- */

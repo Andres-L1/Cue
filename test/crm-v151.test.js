@@ -244,22 +244,23 @@ const ids12 = Array.from({ length: 12 }, (_, i) => task('P' + i, '6k1/5ppp/8/8/8
 assert.strictEqual(D.checkSheetOpts({ taskIds: ids12 }, tk).tasks.length, 12);
 
 // ---------- Compatibilidad hacia delante: campos desconocidos se conservan ----------
+// (v1.5.2: `plans` y `student.plan` pasaron a ser campos conocidos; aquí se usan otros nombres desconocidos: bonos/bono.)
 {
   const os = require('os'), fs = require('fs'), path = require('path');
   const { createStore } = require('../src/tools/crm/store');
   const future = {
-    version: 1, plans: [{ id: 'pl1', name: 'Bono mensual', price: 12000 }], extraRoot: { a: [1, 2] },
+    version: 1, bonos: [{ id: 'pl1', name: 'Bono mensual', price: 12000 }], extraRoot: { a: [1, 2] },
     settings: { teacher: 'Ana', currency: '€', reminderDays: 21, lowBalance: 1, theme: 'claro' },
-    students: [{ id: 's1', name: 'Nuño Ávila', plan: 'pl1', notes: [{ id: 'n1', date: '2026-11-01', text: 'Bien', mood: 3 }], createdAt: '2026-10-01' }],
+    students: [{ id: 's1', name: 'Nuño Ávila', bono: 'pl1', notes: [{ id: 'n1', date: '2026-11-01', text: 'Bien', mood: 3 }], createdAt: '2026-10-01' }],
     lessons: [{ id: 'l1', studentId: 's1', date: '2026-11-03', time: '18:00', status: 'hecha', xyz: { room: 2 } }],
     payments: [{ id: 'p1', studentId: 's1', date: '2026-11-01', amount: 4500, lessons: 4, planId: 'pl1' }],
     tasks: [{ id: 't1', title: 'Mate', fen: '', assigned: [{ studentId: 's1', date: '2026-11-02', done: false, score: 7 }], tags: ['finales'] }],
   };
   const keep = (x) => {
-    assert.deepStrictEqual(x.plans, future.plans);
+    assert.deepStrictEqual(x.bonos, future.bonos);
     assert.deepStrictEqual(x.extraRoot, future.extraRoot);
     assert.strictEqual(x.settings.theme, 'claro');
-    assert.strictEqual(x.students[0].plan, 'pl1');
+    assert.strictEqual(x.students[0].bono, 'pl1');
     assert.strictEqual(x.students[0].notes[0].mood, 3);
     assert.deepStrictEqual(x.lessons[0].xyz, { room: 2 });
     assert.strictEqual(x.payments[0].planId, 'pl1');

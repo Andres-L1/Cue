@@ -37,6 +37,19 @@
 //                                                  solutions? (página con la nota de cada tarea), open? }. FEN no válida → error.
 // receipt({ paymentId, open? }) → { ok, file }     recibo informativo en PDF (nº = fecha + orden del cobro ese día; no se guarda)
 // ics({ from?, to?, studentId? }) → { ok, file, count }  agenda a .ics (RFC 5545, hora flotante). Sin fechas = próximos 90 días.
+//
+// v1.5.2 · plan de estudio (mismo archivo, version 1; campos opcionales plans, student.plan y settings.stallDays, que la 1.5.1 conserva):
+// data.plans = [{ id, name, level, topics: [{ id, block, title, description }] }]   ([] si el archivo no lo trae)
+// student.plan (opcional) = copia { planId, name, topics: [{ id, block, title, status: 'pendiente'|'en curso'|'dominado', note, updated, taskIds }] }
+//   taskIds de tareas que ya no existen se descartan al leer/importar (la 1.5.1 puede dejarlos); al guardar, error.
+// save({ kind: 'plans', op: 'upsert'|'delete', ... })   como el resto. Borrar un plan no toca a los alumnos que lo tienen.
+//                                Crear desde plantilla: item = CrmLogic.planFromTemplate('principiante'|'intermedio'|'avanzado').
+// save({ kind: 'students', op: 'assignPlan', id, planId })   copia el plan al alumno (sustituye el que tuviera).
+// save({ kind: 'students', op: 'addNewTopics', id })         añade los temas del plan original que el alumno no tiene.
+// save({ kind: 'students', op: 'topic', id, topicId, item: { status?, note?, taskIds? } })   updated = hoy si cambia estado o nota.
+// save({ kind: 'students', op: 'upsert', item: { id, plan: null } })   quita el plan. Borrar una tarea quita sus vínculos en los planes.
+// settings.stallDays          1–365 (30 por defecto). Estado: stats.nextTopics, stats.stalled y recordatorio 'estancado' (derivados).
+// report({ kind: 'progreso', ..., includeNotes? })  añade el plan del alumno (estado actual); notas de tema solo con includeNotes.
 const { contextBridge, ipcRenderer } = require('electron');
 
 const call = (ch) => (...args) => ipcRenderer.invoke(ch, ...args);

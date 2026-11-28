@@ -9,19 +9,23 @@
   let view = 'inicio';
   const ui = {
     agenda: { mode: 'mes', date: null, student: '' },
-    alumnos: { q: '', filter: 'activos', sel: null },
+    alumnos: { q: '', filter: 'activos', sel: null, tab: 'ficha' },
+    planes: { sel: null },
     cobros: { q: '', low: false, limit: 100 },
     tareas: { q: '' },
     hoja: { title: 'Hoja de ejercicios', studentId: '', solutions: true, open: true, taskIds: [] },
     ics: { range: '90', from: '', to: '' },
-    informe: { kind: 'gestion', studentId: '', period: 'mes', from: '', to: '', includePayments: false, open: true },
+    informe: { kind: 'gestion', studentId: '', period: 'mes', from: '', to: '', includePayments: false, includeNotes: false, open: true },
   };
   const STATUS = { programada: 'Programada', hecha: 'Hecha', cancelada: 'Cancelada' };
   const KIND = { posicion: 'Posición', partida: 'Partida' };
   const TITLES = {
-    inicio: 'Cuadro de mando', agenda: 'Agenda', alumnos: 'Alumnos', cobros: 'Cobros', tareas: 'Tareas',
+    inicio: 'Cuadro de mando', agenda: 'Agenda', alumnos: 'Alumnos', cobros: 'Cobros', tareas: 'Tareas', planes: 'Plan de estudio',
     recordatorios: 'Recordatorios', informes: 'Informes', ajustes: 'Ajustes',
   };
+  // Plan de estudio: un clic pasa al estado siguiente.
+  const TSTATUS = { pendiente: 'Pendiente', 'en curso': 'En curso', dominado: 'Dominado' };
+  const TNEXT = { pendiente: 'en curso', 'en curso': 'dominado', dominado: 'pendiente' };
 
   // ---------- Índices (se recalculan una vez por estado) ----------
   let IX = null;
@@ -341,13 +345,14 @@
     const acts = r.type === 'sin-marcar' && lesson
       ? [btn('Hecha', () => setStatus(lesson, 'hecha'), 'mini-btn ok', 'rh-' + lesson.id), btn('Cancelada', () => setStatus(lesson, 'cancelada'), 'mini-btn', 'rc-' + lesson.id)]
       : r.type === 'saldo-bajo' ? [btn('Registrar cobro', () => editPayment(null, { studentId: r.studentId }), 'mini-btn', 'rp-' + r.studentId)]
+      : r.type === 'estancado' ? [btn('Ver plan', () => go('alumnos', { sel: r.studentId, q: '', tab: 'plan' }), 'mini-btn', 'rpl-' + r.studentId)]
         : [btn('Programar clase', () => editLesson(null, { studentId: r.studentId }), 'mini-btn', 'rl-' + r.studentId)];
     return h('li', { class: 'rem t-' + r.type },
       h('span', { class: 'dot', 'aria-hidden': 'true' }),
       h('span', { class: 'rem-text', text }),
       h('span', { class: 'acts' }, ...acts, btn('Ficha', () => go('alumnos', { sel: r.studentId, q: '' }), 'mini-btn ghost', 'rf-' + r.type + r.studentId + (r.lessonId || ''))));
   }
-  const REM_GROUP = { 'sin-marcar': 'Clases pasadas sin marcar', 'saldo-bajo': 'Saldo bajo', 'sin-clase': 'Sin clases recientes' };
+  const REM_GROUP = { 'sin-marcar': 'Clases pasadas sin marcar', 'saldo-bajo': 'Saldo bajo', estancado: 'Plan de estudio estancado', 'sin-clase': 'Sin clases recientes' };
 
   // ---------- Secciones ----------
   const VIEWS = {};
@@ -378,6 +383,25 @@
         st.upcoming.length ? h('ul', { class: 'lrows' }, st.upcoming.map((l) => lessonRow(l))) : empty('No hay clases programadas desde hoy.', btn('Programar una clase', () => editLesson(), 'mini-btn', 'e-lesson'))),
       panel(`Recordatorios (${rem.length})`, rem.length > 6 ? btn('Ver todos', () => go('recordatorios'), 'mini-btn ghost', 'p-rem') : null,
         rem.length ? h('ul', { class: 'rems' }, rem.slice(0, 6).map(reminderItem)) : empty('Nada pendiente. Aquí aparecerán alumnos sin clases, saldos bajos y clases sin marcar.'))));
+
+    // Plan de estudio: solo si algún alumno activo tiene plan.
+    if (!S.data.students.some((s) => s.active && s.plan)) return;
+    const seePlan = (sid, k) => btn('Ver plan', () => go('alumnos', { sel: sid, q: '', tab: 'plan' }), 'mini-btn ghost', k + sid);
+    root.append(h('div', { class: 'cols' },
+      panel('Próximo tema', btn('Planes', () => go('planes'), 'mini-btn ghost', 'p-planes'),
+        st.nextTopics.length ? h('ul', { class: 'rems' }, st.nextTopics.slice(0, 8).map((x) => h('li', { class: 'rem t-plan' },
+          h('span', { class: 'dot', 'aria-hidden': 'true' }),
+          h('span', { class: 'rem-text' }, studentLink(x.studentId), ': ', x.topic.title, h('small', { class: 'muted', text: ` · ${x.topic.block} · ${TSTATUS[x.topic.status].toLowerCase()}` })),
+          h('span', { class: 'acts' }, seePlan(x.studentId, 'nt-')))))
+          : empty('Los alumnos activos con plan lo tienen todo dominado.'),
+        st.nextTopics.length > 8 ? h('p', { class: 'sub', text: `Y ${fmt.count(st.nextTopics.length - 8, 'alumno más', 'alumnos más')}.` }) : null),
+      panel(`Alumnos estancados (${st.stalled.length})`, null,
+        st.stalled.length ? h('ul', { class: 'rems' }, st.stalled.slice(0, 8).map((x) => h('li', { class: 'rem t-estancado' },
+          h('span', { class: 'dot', 'aria-hidden': 'true' }),
+          h('span', { class: 'rem-text' }, studentLink(x.studentId), `: sin cambios en el plan desde hace ${fmt.count(x.days, 'día', 'días')}.`),
+          h('span', { class: 'acts' }, seePlan(x.studentId, 'sp-')))))
+          : empty(`Ningún alumno lleva ${S.data.settings.stallDays} días o más sin avanzar en su plan.`),
+        st.stalled.length > 8 ? btn('Ver todos en Recordatorios', () => go('recordatorios'), 'mini-btn ghost', 'p-stalled') : null)));
   };
 
   VIEWS.agenda = (root, actions) => {
@@ -518,6 +542,8 @@
           btn('Editar', () => editStudent(s), 'mini-btn ghost', 'f-edit'),
           btn('Borrar', () => deleteStudent(s), 'mini-btn ghost danger-text', 'f-del'))),
       isLow(s.id) ? h('p', { class: 'warnline', text: `Saldo bajo: ${b.balance < 0 ? `ha dado ${fmt.count(-b.balance, 'clase', 'clases')} más de las pagadas` : b.balance === 0 ? 'no le quedan clases pagadas' : `le ${b.balance === 1 ? 'queda 1 clase pagada' : `quedan ${b.balance} clases pagadas`}`}. Conviene renovar el bono.` }) : null,
+      fichaTabs(s),
+      h('div', { class: 'tabpanel', role: 'tabpanel', id: 'fichaPanel', 'aria-labelledby': 'tab-' + ui.alumnos.tab }, ui.alumnos.tab === 'plan' ? planTab(s) : [
       h('div', { class: 'cols' },
         panel('Datos', null, facts, h('h3', { text: 'Objetivos' }), h('p', { class: 'pre', text: s.goals || 'Sin objetivos anotados.' })),
         panel(`Notas de progreso (${notes.length})`, null,
@@ -536,7 +562,7 @@
           tasks.length ? h('ul', { class: 'tasklist' }, tasks.map(({ t, a }) => h('li', { class: a.done ? 'done' : '' },
             h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: a.done, 'data-k': `tk-${t.id}-${s.id}`, onchange: (e) => setAssigned(t, s.id, { done: e.target.checked }) }),
               h('span', {}, h('b', { text: t.title }), h('small', { text: `${KIND[t.kind]} · asignada el ${fmt.date(a.date)}` }))))))
-            : empty(S.data.tasks.length ? 'Sin tareas asignadas.' : 'Crea tareas en la sección Tareas para asignarlas.'))));
+            : empty(S.data.tasks.length ? 'Sin tareas asignadas.' : 'Crea tareas en la sección Tareas para asignarlas.')))]));
   }
   function pickTaskFor(s) {
     const free = S.data.tasks.filter((t) => !t.assigned.some((a) => a.studentId === s.id));
@@ -552,6 +578,255 @@
       onSubmit: (v) => { const t = free.find((x) => x.id === v.taskId); return save({ kind: 'tasks', op: 'upsert', item: { id: t.id, assigned: [...t.assigned, { studentId: s.id, date: v.date, done: false }] } }, 'Tarea asignada.', true); },
     });
   }
+  // ---------- Plan de estudio (v1.5.2) ----------
+  // Pestañas de la ficha (patrón WAI-ARIA: flechas, Inicio y Fin cambian de pestaña).
+  function fichaTabs(s) {
+    const TABS = [['ficha', 'Ficha'], ['plan', s.plan ? `Plan · ${L.planProgress(s.plan).pct} %` : 'Plan']];
+    const pick = (k, focus) => {
+      ui.alumnos.tab = k; render();
+      if (focus) { const t = document.querySelector(`[data-k="tab-${k}"]`); if (t) t.focus(); }
+    };
+    return h('div', {
+      class: 'tabs', role: 'tablist', 'aria-label': `Secciones de la ficha de ${s.name}`,
+      onkeydown: (e) => {
+        const i = TABS.findIndex(([k]) => k === ui.alumnos.tab);
+        const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+        if (j == null) return;
+        e.preventDefault();
+        pick(TABS[(j + TABS.length) % TABS.length][0], true);
+      },
+    }, TABS.map(([k, t]) => h('button', {
+      type: 'button', role: 'tab', id: 'tab-' + k, text: t, 'aria-selected': String(ui.alumnos.tab === k), 'aria-controls': 'fichaPanel',
+      tabIndex: ui.alumnos.tab === k ? 0 : -1, 'data-k': 'tab-' + k, onclick: () => pick(k),
+    })));
+  }
+  const pbar = (c) => h('div', { class: 'pbar', 'aria-hidden': 'true' },
+    h('i', { style: `width:${c.total ? (c.dominado / c.total) * 100 : 0}%` }), h('i', { class: 'cur', style: `width:${c.total ? (c.enCurso / c.total) * 100 : 0}%` }));
+  const countText = (c) => `${c.dominado} de ${c.total} dominados (${c.pct} %) · ${c.enCurso} en curso`;
+  const planOp = (s, m, msg) => save({ kind: 'students', id: s.id, ...m }, msg, true);
+  const setTopic = (s, t, item, msg) => save({ kind: 'students', op: 'topic', id: s.id, topicId: t.id, item }, msg);
+
+  function planTab(s) {
+    const plans = S.data.plans;
+    if (!s.plan) {
+      return empty(plans.length ? 'Este alumno no tiene plan de estudio. Al asignarle uno se copia a su ficha: después podrás marcar cada tema sin que cambie el plan general.'
+        : 'Todavía no hay planes. Crea uno en «Plan de estudio» (hay plantillas por nivel) y asígnalo desde allí o desde aquí.',
+      plans.length ? btn('Asignar plan', () => assignPlan({ studentId: s.id }), 'btn small', 'pl-assign') : btn('Ir a Plan de estudio', () => go('planes'), 'btn small', 'pl-go'));
+    }
+    const pr = L.planProgress(s.plan), fresh = L.newPlanTopics(S.data, s), next = L.nextTopic(s.plan);
+    const orphan = !plans.some((p) => p.id === s.plan.planId);
+    const stalled = S.stats.stalled.find((x) => x.studentId === s.id);
+    const titles = new Map(S.data.tasks.map((t) => [t.id, t.title]));
+    const topicRow = (t) => {
+      const free = S.data.tasks.filter((x) => !t.taskIds.includes(x.id));
+      return h('li', { class: 'topic st-' + t.status.replace(' ', '-') },
+        h('button', {
+          type: 'button', class: 'tstat st-' + t.status.replace(' ', '-'), text: TSTATUS[t.status], 'data-k': 'ts-' + t.id,
+          'aria-label': `${t.title}: ${TSTATUS[t.status].toLowerCase()}. Pulsa para marcar como ${TSTATUS[TNEXT[t.status]].toLowerCase()}`,
+          title: `Pulsa para marcar como ${TSTATUS[TNEXT[t.status]].toLowerCase()}`,
+          onclick: () => setTopic(s, t, { status: TNEXT[t.status] }, `«${t.title}»: ${TSTATUS[TNEXT[t.status]].toLowerCase()}.`),
+        }),
+        h('div', { class: 'topic-main' },
+          h('b', { text: t.title }),
+          h('small', { text: `Último cambio: ${fmt.date(t.updated)}` }),
+          t.note ? h('p', { class: 'pre small', text: t.note }) : null,
+          t.taskIds.length ? h('ul', { class: 'links', 'aria-label': 'Tareas vinculadas' }, t.taskIds.map((id) => h('li', {},
+            h('span', { text: titles.get(id) || 'Tarea' }),
+            h('button', { type: 'button', class: 'x', text: '×', 'data-k': `ul-${t.id}-${id}`, 'aria-label': `Quitar el vínculo con ${titles.get(id) || 'la tarea'}`,
+              onclick: () => setTopic(s, t, { taskIds: t.taskIds.filter((x) => x !== id) }, 'Vínculo quitado.') })))) : null),
+        h('span', { class: 'acts' },
+          btn(t.note ? 'Editar nota' : 'Nota', () => topicNote(s, t), 'mini-btn ghost', 'tn-' + t.id),
+          free.length ? btn('Vincular tarea', () => linkTask(s, t, free), 'mini-btn ghost', 'tl-' + t.id) : null));
+    };
+    return [
+      h('section', { class: 'panel' },
+        h('header', { class: 'panel-head' }, h('h2', { text: s.plan.name }),
+          h('div', { class: 'row tight' },
+            fresh.length ? btn(`Añadir los temas nuevos del plan (${fresh.length})`, () => planOp(s, { op: 'addNewTopics' }, `${fmt.count(fresh.length, 'tema añadido', 'temas añadidos')}.`), 'mini-btn', 'pl-fresh') : null,
+            btn('PDF de progreso', () => planPdf(s), 'mini-btn', 'pl-pdf'),
+            plans.length ? btn('Cambiar plan', () => assignPlan({ studentId: s.id }), 'mini-btn ghost', 'pl-change') : null,
+            btn('Quitar plan', async () => (await ask({ title: '¿Quitar el plan?', text: `${s.name} dejará de tener «${s.plan.name}» y se perderán el estado y las notas de sus ${fmt.count(pr.total, 'tema', 'temas')}. No se puede deshacer (salvo restableciendo una copia).`, ok: 'Quitar' }))
+              && save({ kind: 'students', op: 'upsert', item: { id: s.id, plan: null } }, 'Plan quitado.'), 'mini-btn ghost danger-text', 'pl-remove'))),
+        h('p', { class: 'sub', text: countText(pr) }), pbar(pr),
+        next ? h('p', { class: 'sub' }, 'Próximo tema: ', h('b', { text: next.title }), ` (${next.block})`) : h('p', { class: 'sub', text: 'Todos los temas dominados.' }),
+        orphan ? h('p', { class: 'note-info', text: 'El plan general del que salió ya no existe; la copia del alumno se conserva.' }) : null,
+        stalled ? h('p', { class: 'warnline', text: `Estancado: ningún cambio de tema en ${fmt.count(stalled.days, 'día', 'días')} (aviso a partir de ${S.data.settings.stallDays}, se cambia en Ajustes).` }) : null),
+      ...pr.blocks.map((b) => panel(b.block, h('span', { class: 'sub', text: countText(b) }), pbar(b), h('ul', { class: 'topics' }, b.topics.map(topicRow)))),
+    ];
+  }
+  function topicNote(s, t) {
+    form({
+      title: 'Nota del tema', intro: `«${t.title}» · ${s.name}`, values: { note: t.note },
+      fields: [{ name: 'note', label: 'Nota', type: 'textarea', rows: 4, placeholder: 'Qué domina, qué falta…', validate: (v) => (v.trim().length > 2000 ? 'Máximo 2000 caracteres.' : '') }],
+      onSubmit: (v) => save({ kind: 'students', op: 'topic', id: s.id, topicId: t.id, item: { note: v.note.trim() } }, 'Nota guardada.', true),
+    });
+  }
+  function linkTask(s, t, free) {
+    form({
+      title: 'Vincular tarea', intro: `«${t.title}» · ${s.name}. La tarea sigue en la biblioteca; asignarla al alumno se hace aparte.`, values: { taskId: free[0].id },
+      fields: [{ name: 'taskId', label: 'Tarea de la biblioteca', type: 'select', options: free.slice().sort((a, b) => a.title.localeCompare(b.title, 'es')).map((x) => [x.id, `${x.title} (${KIND[x.kind]})`]) }],
+      submit: 'Vincular',
+      onSubmit: (v) => save({ kind: 'students', op: 'topic', id: s.id, topicId: t.id, item: { taskIds: [...t.taskIds, v.taskId] } }, 'Tarea vinculada.', true),
+    });
+  }
+  function planPdf(s) {
+    form({
+      title: 'PDF de progreso', intro: `Informe de ${s.name} con su plan de estudio (estado actual), notas de progreso, clases y tareas de todo el historial. No incluye el contacto.`,
+      values: { includeNotes: false, includePayments: false, open: true },
+      fields: [
+        { name: 'includeNotes', label: 'Incluir notas de los temas del plan', type: 'checkbox' },
+        { name: 'includePayments', label: 'Incluir cobros (importes y saldo)', type: 'checkbox' },
+        { name: 'open', label: 'Abrir el PDF al terminar', type: 'checkbox' },
+      ],
+      submit: 'Generar PDF',
+      onSubmit: async (v) => {
+        const r = await call(api.report({ kind: 'progreso', studentId: s.id, from: '', to: '', ...v }), null, true);
+        if (r.ok) notify(`PDF guardado en ${r.file}`);
+        return r;
+      },
+    });
+  }
+  // Asignar un plan a un alumno (copia). Si ya tenía uno, se pide confirmación porque se pierde su progreso.
+  function assignPlan({ studentId, planId }) {
+    if (needStudents()) return;
+    const plans = S.data.plans.filter((p) => p.topics.length).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    if (!plans.length) { notify('Añade temas al plan antes de asignarlo.', 'error'); return; }
+    const current = (sid) => { const x = ix().byId.get(sid); return x && x.plan; };
+    form({
+      title: 'Asignar plan de estudio',
+      intro: 'Se copia el plan a la ficha del alumno con todos los temas pendientes. Cambiar después el plan general no altera esta copia.',
+      values: { studentId: studentId || ix().sorted[0].id, planId: planId && plans.some((p) => p.id === planId) ? planId : plans[0].id },
+      fields: [
+        { name: 'studentId', label: 'Alumno', type: 'select', options: studentOptions() },
+        { name: 'planId', label: 'Plan', type: 'select', options: plans.map((p) => [p.id, `${p.name} (${fmt.count(p.topics.length, 'tema', 'temas')})`]) },
+      ],
+      preview: (v) => { const c = current(v.studentId); return c ? `Ya tiene «${c.name}» (${countText(L.planProgress(c))}). Al asignar se sustituye y se pierde ese progreso.` : ''; },
+      submit: 'Asignar',
+      onSubmit: async (v) => {
+        const c = current(v.studentId);
+        if (c && !(await ask({ title: '¿Sustituir el plan?', text: `${nameOf(v.studentId)} perderá el estado y las notas de «${c.name}».`, ok: 'Sustituir' }))) return { ok: false, canceled: true };
+        return save({ kind: 'students', op: 'assignPlan', id: v.studentId, planId: v.planId }, `Plan asignado a ${nameOf(v.studentId)}.`, true);
+      },
+    });
+  }
+
+  // Editor de planes: lista a la izquierda, detalle a la derecha.
+  const savePlan = (item, msg) => save({ kind: 'plans', op: 'upsert', item }, msg, true);
+  function newPlan() {
+    form({
+      title: 'Nuevo plan de estudio',
+      intro: 'Parte de una plantilla de fábrica (tácticas, finales, aperturas y estrategia) o de un plan vacío. Después puedes editar bloques y temas.',
+      values: { source: 'principiante', name: '', level: '' },
+      fields: [
+        { name: 'source', label: 'Empezar desde', type: 'select', options: [...L.PLAN_TEMPLATES.map((t) => [t.key, `Plantilla: ${t.name.toLowerCase()} (${fmt.count(t.topics.length, 'tema', 'temas')})`]), ['vacio', 'Plan vacío']] },
+        { name: 'name', label: 'Nombre', placeholder: 'Si lo dejas vacío, el de la plantilla', validate: (v, all) => (all.source === 'vacio' && !v ? 'Escribe un nombre.' : v.length > 120 ? 'Máximo 120 caracteres.' : '') },
+        { name: 'level', label: 'Nivel', placeholder: 'Opcional, p. ej. 1200-1500', validate: (v) => (v.length > 40 ? 'Máximo 40 caracteres.' : '') },
+      ],
+      submit: 'Crear plan',
+      onSubmit: async (v) => {
+        const base = v.source === 'vacio' ? { name: v.name, level: v.level, topics: [] } : L.planFromTemplate(v.source);
+        const r = await savePlan({ ...base, ...(v.name ? { name: v.name } : {}), ...(v.level ? { level: v.level } : {}) }, 'Plan creado.');
+        if (r.ok) { view = 'planes'; ui.planes.sel = r.id; render(true); }
+        return r;
+      },
+    });
+  }
+  function editPlanInfo(p) {
+    form({
+      title: 'Editar plan', values: { name: p.name, level: p.level },
+      fields: [
+        { name: 'name', label: 'Nombre', required: 'Escribe un nombre.', validate: (v) => (v.length > 120 ? 'Máximo 120 caracteres.' : '') },
+        { name: 'level', label: 'Nivel', validate: (v) => (v.length > 40 ? 'Máximo 40 caracteres.' : '') },
+      ],
+      onSubmit: (v) => savePlan({ id: p.id, ...v }, 'Plan guardado.'),
+    });
+  }
+  function editTopic(p, t, block) {
+    const blocks = [...new Set(p.topics.map((x) => x.block))];
+    const NEW = ''; // ningún bloque puede llamarse '' (es obligatorio)
+    form({
+      title: t ? 'Editar tema' : 'Nuevo tema', intro: `Plan «${p.name}». Los alumnos que ya lo tienen no cambian; los temas nuevos se les añaden con «Añadir los temas nuevos del plan».`,
+      values: { block: (t && t.block) || block || blocks[0] || NEW, newBlock: '', title: t ? t.title : '', description: t ? t.description : '' },
+      fields: [
+        { name: 'block', label: 'Bloque', type: 'select', options: [...blocks.map((b) => [b, b]), [NEW, 'Otro bloque nuevo…']] },
+        { name: 'newBlock', label: 'Nombre del bloque nuevo', show: (v) => v.block === NEW, required: 'Escribe el nombre del bloque.', validate: (v) => (v.length > 80 ? 'Máximo 80 caracteres.' : '') },
+        { name: 'title', label: 'Tema', required: 'Escribe el tema.', validate: (v) => (v.length > 200 ? 'Máximo 200 caracteres.' : '') },
+        { name: 'description', label: 'Descripción', type: 'textarea', rows: 3, validate: (v) => (v.trim().length > 2000 ? 'Máximo 2000 caracteres.' : '') },
+      ],
+      onSubmit: (v) => {
+        const item = { block: v.block === NEW ? v.newBlock : v.block, title: v.title, description: v.description.trim() };
+        const topics = t ? p.topics.map((x) => (x.id === t.id ? { ...x, ...item } : x)) : [...p.topics, item];
+        return savePlan({ id: p.id, topics }, t ? 'Tema guardado.' : 'Tema añadido.');
+      },
+      onDelete: t ? () => deleteTopic(p, t) : null,
+    });
+  }
+  async function deleteTopic(p, t) {
+    if (!(await ask({ title: '¿Borrar el tema?', text: `«${t.title}» se quita del plan «${p.name}». Los alumnos que ya lo tienen lo conservan.` }))) return false;
+    return (await savePlan({ id: p.id, topics: p.topics.filter((x) => x.id !== t.id) }, 'Tema borrado.')).ok;
+  }
+  // Sube o baja un tema dentro de su bloque.
+  function moveTopic(p, t, dir) {
+    const same = p.topics.filter((x) => x.block === t.block), j = same.indexOf(t) + dir;
+    if (j < 0 || j >= same.length) return;
+    const a = p.topics.indexOf(t), b = p.topics.indexOf(same[j]), topics = p.topics.slice();
+    [topics[a], topics[b]] = [topics[b], topics[a]];
+    savePlan({ id: p.id, topics });
+  }
+  function planDetail(p) {
+    const users = ix().sorted.filter((s) => s.plan && s.plan.planId === p.id);
+    const blocks = L.planProgress({ topics: p.topics.map((t) => ({ ...t, status: 'pendiente' })) }).blocks;
+    return h('div', { class: 'ficha' },
+      h('header', { class: 'panel' },
+        h('div', { class: 'ficha-id' }, h('h2', { text: p.name }),
+          h('p', { class: 'sub', text: [p.level, fmt.count(p.topics.length, 'tema', 'temas'), fmt.count(blocks.length, 'bloque', 'bloques')].filter(Boolean).join(' · ') })),
+        h('div', { class: 'row tight' },
+          btn('Asignar a un alumno', () => assignPlan({ planId: p.id }), 'mini-btn', 'pd-assign'),
+          btn('Añadir tema', () => editTopic(p, null), 'mini-btn', 'pd-topic'),
+          btn('Editar nombre y nivel', () => editPlanInfo(p), 'mini-btn ghost', 'pd-edit'),
+          btn('Duplicar', async () => { const r = await savePlan({ ...p, id: undefined, name: `${p.name} (copia)`.slice(0, 120) }, 'Plan duplicado.'); if (r.ok) { ui.planes.sel = r.id; render(); } }, 'mini-btn ghost', 'pd-dup'),
+          btn('Borrar', async () => {
+            if (!(await ask({ title: `¿Borrar el plan «${p.name}»?`, text: users.length ? `${fmt.count(users.length, 'alumno lo tiene asignado y conserva', 'alumnos lo tienen asignado y conservan')} su copia y su progreso.` : 'Ningún alumno lo tiene asignado.' }))) return;
+            await save({ kind: 'plans', op: 'delete', id: p.id }, 'Plan borrado.');
+          }, 'mini-btn ghost danger-text', 'pd-del'))),
+      panel(`Alumnos con este plan (${users.length})`, null,
+        users.length ? h('ul', { class: 'ptopics' }, users.map((s) => {
+          const fresh = L.newPlanTopics(S.data, s).length;
+          return h('li', { class: 'ptopic' },
+            h('span', {}, studentLink(s.id), h('small', { class: 'muted', text: ` · ${countText(L.planProgress(s.plan))}${fresh ? ` · ${fmt.count(fresh, 'tema nuevo', 'temas nuevos')} sin añadir` : ''}` })),
+            h('span', { class: 'acts' }, fresh ? btn('Añadir temas nuevos', () => planOp(s, { op: 'addNewTopics' }, `${fmt.count(fresh, 'tema añadido', 'temas añadidos')} a ${s.name}.`), 'mini-btn', 'pf-' + s.id) : null,
+              btn('Ver plan', () => go('alumnos', { sel: s.id, q: '', tab: 'plan' }), 'mini-btn ghost', 'pv-' + s.id)));
+        })) : empty('Ningún alumno tiene este plan.', btn('Asignar a un alumno', () => assignPlan({ planId: p.id }), 'mini-btn', 'pd-assign2'))),
+      blocks.length ? blocks.map((b) => panel(`${b.block} (${b.total})`, btn('Añadir tema', () => editTopic(p, null, b.block), 'mini-btn ghost', 'pb-' + b.block),
+        h('ul', { class: 'ptopics' }, b.topics.map((x, i) => {
+          const t = p.topics.find((y) => y.id === x.id);
+          return h('li', { class: 'ptopic' },
+            h('span', { class: 'topic-main' }, h('b', { text: t.title }), t.description ? h('small', { text: t.description }) : null),
+            h('span', { class: 'acts' },
+              h('button', { type: 'button', class: 'icon-btn', text: '↑', disabled: i === 0, 'aria-label': `Subir «${t.title}»`, 'data-k': 'up-' + t.id, onclick: () => moveTopic(p, t, -1) }),
+              h('button', { type: 'button', class: 'icon-btn', text: '↓', disabled: i === b.topics.length - 1, 'aria-label': `Bajar «${t.title}»`, 'data-k': 'dn-' + t.id, onclick: () => moveTopic(p, t, 1) }),
+              btn('Editar', () => editTopic(p, t), 'mini-btn ghost', 'pe-' + t.id)));
+        }))))
+        : empty('El plan no tiene temas. Añade el primero.', btn('Añadir tema', () => editTopic(p, null), 'btn small', 'pd-topic2')));
+  }
+  VIEWS.planes = (root, actions) => {
+    const u = ui.planes, plans = S.data.plans.slice().sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    actions.append(btn('Nuevo plan', newPlan, 'btn small', 'a-plan'));
+    root.append(h('p', { class: 'note-info', text: 'Cada alumno recibe una copia del plan con el estado de cada tema (pendiente, en curso o dominado). Editar o borrar un plan no cambia lo que ya tienen los alumnos.' }));
+    if (!plans.length) { root.append(empty('Todavía no hay planes. Crea uno desde una plantilla (principiante, intermedio o avanzado) o vacío.', btn('Nuevo plan', newPlan, 'btn small', 'e-plan'))); return; }
+    if (!plans.some((p) => p.id === u.sel)) u.sel = plans[0].id;
+    const using = (pid) => S.data.students.filter((s) => s.plan && s.plan.planId === pid).length;
+    root.append(h('div', { class: 'split' },
+      h('div', { class: 'list-pane panel' },
+        h('p', { class: 'sub', text: fmt.count(plans.length, 'plan', 'planes') }),
+        h('ul', { class: 'slist', 'aria-label': 'Planes' }, plans.map((p) => h('li', {}, h('button', {
+          type: 'button', class: 'srow' + (p.id === u.sel ? ' sel' : ''), 'aria-current': p.id === u.sel ? 'true' : null, 'data-k': 'prow-' + p.id,
+          onclick: () => { u.sel = p.id; render(); },
+        }, h('span', { class: 'nm', text: p.name }), h('small', { text: [p.level, fmt.count(p.topics.length, 'tema', 'temas')].filter(Boolean).join(' · ') }),
+        h('span', { class: 'bal', text: String(using(p.id)), title: 'Alumnos con este plan', 'aria-label': fmt.count(using(p.id), 'alumno con este plan', 'alumnos con este plan') })))))),
+      h('div', { class: 'detail-pane' }, planDetail(plans.find((p) => p.id === u.sel)))));
+  };
+
   function paymentTable(pays, showStudent) {
     return h('table', { class: 'tbl' },
       h('thead', {}, h('tr', {}, h('th', { text: 'Fecha' }), showStudent ? h('th', { text: 'Alumno' }) : null, h('th', { class: 'num', text: 'Importe' }), h('th', { class: 'num', text: 'Clases' }), h('th', { text: 'Nota' }), h('th', { text: '', 'aria-label': 'Acciones' }))),
@@ -658,9 +933,9 @@
   };
 
   VIEWS.recordatorios = (root) => {
-    root.append(h('p', { class: 'note-info', text: `Se calculan solos cada vez que abres el CRM: alumnos activos sin clase hecha ni programada en ${S.data.settings.reminderDays} días, saldo bajo y clases pasadas sin marcar. No se envía nada a nadie.` }));
+    root.append(h('p', { class: 'note-info', text: `Se calculan solos cada vez que abres el CRM: alumnos activos sin clase hecha ni programada en ${S.data.settings.reminderDays} días, saldo bajo, planes de estudio sin cambios en ${S.data.settings.stallDays} días y clases pasadas sin marcar. No se envía nada a nadie.` }));
     if (!S.reminders.length) { root.append(empty('Todo al día. No hay recordatorios.')); return; }
-    for (const type of ['sin-marcar', 'saldo-bajo', 'sin-clase']) {
+    for (const type of ['sin-marcar', 'saldo-bajo', 'estancado', 'sin-clase']) {
       const list = S.reminders.filter((r) => r.type === type);
       if (list.length) root.append(panel(`${REM_GROUP[type]} (${list.length})`, null, h('ul', { class: 'rems' }, list.map(reminderItem))));
     }
@@ -691,7 +966,7 @@
     const f = h('form', { class: 'report panel', novalidate: true },
       h('fieldset', {}, h('legend', { text: 'Informe' }), h('div', { class: 'choices' },
         radio('gestion', 'Gestión', 'Todos los alumnos: nivel, clases hechas, saldo, cobrado e ingresos del periodo.'),
-        radio('progreso', 'Progreso por alumno', 'Para el alumno o sus padres: ficha, objetivos, notas, clases y tareas.'))),
+        radio('progreso', 'Progreso por alumno', 'Para el alumno o sus padres: ficha, objetivos, notas, plan de estudio, clases y tareas.'))),
       o.kind === 'progreso' ? (S.data.students.length ? selectEl('Alumno', studentOptions(), o.studentId, (v) => { o.studentId = v; }, 'block') : h('p', { class: 'form-error', text: 'No hay alumnos todavía.' })) : null,
       h('fieldset', {}, h('legend', { text: 'Periodo' }),
         h('div', { class: 'seg', role: 'group', 'aria-label': 'Periodo' }, Object.entries(PERIODS).map(([k, [lab]]) => h('button', {
@@ -702,6 +977,8 @@
           : h('p', { class: 'sub', text: o.period === 'todo' ? 'Sin límite de fechas.' : `${fmt.date(PERIODS[o.period][1])} – ${fmt.date(PERIODS[o.period][2])}` })),
       o.kind === 'progreso' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.includePayments, onchange: (e) => { o.includePayments = e.target.checked; } }),
         h('span', { text: 'Incluir cobros (importes y saldo). Desmárcalo si el informe es para el alumno o sus padres y no quieres mostrar dinero.' })) : null,
+      o.kind === 'progreso' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.includeNotes, onchange: (e) => { o.includeNotes = e.target.checked; } }),
+        h('span', { text: 'Incluir notas de los temas del plan de estudio (el plan sale con su estado actual si el alumno tiene uno).' })) : null,
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.open, onchange: (e) => { o.open = e.target.checked; } }), h('span', { text: 'Abrir el PDF al terminar' })),
       err, h('div', { class: 'row' }, gen, res));
     f.addEventListener('submit', async (e) => {
@@ -712,7 +989,7 @@
       if (pf && pt && pf > pt) { err.textContent = '«Desde» no puede ser posterior a «Hasta».'; return; }
       if (o.kind === 'progreso' && !o.studentId) { err.textContent = 'Elige un alumno.'; return; }
       gen.disabled = true; res.textContent = 'Generando…';
-      const r = await call(api.report({ kind: o.kind, studentId: o.kind === 'progreso' ? o.studentId : undefined, from: pf || '', to: pt || '', includePayments: o.kind === 'progreso' && o.includePayments, open: o.open }), null, true);
+      const r = await call(api.report({ kind: o.kind, studentId: o.kind === 'progreso' ? o.studentId : undefined, from: pf || '', to: pt || '', includePayments: o.kind === 'progreso' && o.includePayments, includeNotes: o.kind === 'progreso' && o.includeNotes, open: o.open }), null, true);
       gen.disabled = false;
       res.textContent = r.ok ? `PDF guardado en ${r.file}` : '';
       if (!r.ok && !r.canceled) err.textContent = r.error || 'No se pudo generar el informe.';
@@ -727,6 +1004,7 @@
     const fDays = h('input', { id: 'setD', type: 'number', min: 1, max: 365, value: String(st.reminderDays) });
     const fLow = h('input', { id: 'setL', type: 'number', min: 0, max: 100, value: String(st.lowBalance) });
     const fNot = h('input', { id: 'setN', type: 'number', min: 0, max: 240, value: String(st.notifyMinutes) });
+    const fStall = h('input', { id: 'setS', type: 'number', min: 1, max: 365, value: String(st.stallDays) });
     const msg = h('p', { class: 'form-error', role: 'alert' });
     add(prof, [
       h('h2', { text: 'Datos del profesor y avisos' }),
@@ -734,17 +1012,19 @@
         h('div', { class: 'field' }, h('label', { for: 'setT', text: 'Nombre del profesor' }), fTeacher),
         h('div', { class: 'field half' }, h('label', { for: 'setD', text: 'Días sin clase para recordar' }), fDays, h('p', { class: 'field-hint', text: 'Avisa si un alumno activo no tiene clase hecha ni programada en ese plazo.' })),
         h('div', { class: 'field half' }, h('label', { for: 'setL', text: 'Aviso de saldo bajo (clases)' }), fLow, h('p', { class: 'field-hint', text: 'Avisa cuando el saldo es igual o menor.' })),
-        h('div', { class: 'field half' }, h('label', { for: 'setN', text: 'Aviso del sistema antes de cada clase (min)' }), fNot, h('p', { class: 'field-hint', text: 'Con el CRM abierto: resumen de las clases de hoy al abrirlo y aviso antes de cada una. 0 = sin avisos.' }))),
+        h('div', { class: 'field half' }, h('label', { for: 'setN', text: 'Aviso del sistema antes de cada clase (min)' }), fNot, h('p', { class: 'field-hint', text: 'Con el CRM abierto: resumen de las clases de hoy al abrirlo y aviso antes de cada una. 0 = sin avisos.' })),
+        h('div', { class: 'field half' }, h('label', { for: 'setS', text: 'Días sin avanzar en el plan de estudio' }), fStall, h('p', { class: 'field-hint', text: 'Marca como estancado a un alumno activo con temas sin dominar y ningún cambio de tema en ese plazo.' }))),
       msg, h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn small', text: 'Guardar ajustes', 'data-k': 'set-save' })),
     ]);
     prof.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const d = fDays.value.trim(), l = fLow.value.trim(), nm = fNot.value.trim();
+      const d = fDays.value.trim(), l = fLow.value.trim(), nm = fNot.value.trim(), sd = fStall.value.trim();
       msg.textContent = !/^\d+$/.test(d) || +d < 1 || +d > 365 ? 'Los días de recordatorio deben ser un número entre 1 y 365.'
         : !/^\d+$/.test(l) || +l > 100 ? 'El aviso de saldo bajo debe ser un número entre 0 y 100.'
-          : !/^\d+$/.test(nm) || +nm > 240 ? 'El aviso antes de cada clase debe ser un número entre 0 y 240 minutos.' : '';
+          : !/^\d+$/.test(nm) || +nm > 240 ? 'El aviso antes de cada clase debe ser un número entre 0 y 240 minutos.'
+            : !/^\d+$/.test(sd) || +sd < 1 || +sd > 365 ? 'Los días sin avanzar en el plan deben ser un número entre 1 y 365.' : '';
       if (msg.textContent) return;
-      const r = await save({ kind: 'settings', op: 'set', item: { teacher: fTeacher.value.trim(), reminderDays: +d, lowBalance: +l, notifyMinutes: +nm } }, 'Ajustes guardados.', true);
+      const r = await save({ kind: 'settings', op: 'set', item: { teacher: fTeacher.value.trim(), reminderDays: +d, lowBalance: +l, notifyMinutes: +nm, stallDays: +sd } }, 'Ajustes guardados.', true);
       if (!r.ok) msg.textContent = r.error;
     });
 

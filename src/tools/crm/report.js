@@ -42,6 +42,11 @@ tfoot td { font-weight: 800; border-top: 1px solid #16171a; border-bottom: 0; }
 .note { padding: 8px 0; border-bottom: 1px solid #e9e7e0; break-inside: avoid; }
 .note time { font-weight: 700; color: #c45a14; font-size: 9pt; }
 .empty { color: #8a8c92; font-style: italic; margin: 0; }
+.bar { height: 7px; border-radius: 999px; background: #eeebe3; overflow: hidden; display: flex; min-width: 90px; }
+.bar i { display: block; height: 100%; background: #ee7b30; } .bar i.cur { background: #f6c29c; }
+.tag.cur { background: #fff4e8; color: #a8641f; }
+.keep { break-inside: avoid; }
+h3 { font-size: 10.5pt; font-weight: 800; margin: 14px 0 4px; break-after: avoid; }
 `;
 
 function page(title, teacher, from, to, body) {
@@ -66,8 +71,26 @@ ${r.rows.length ? `<table><thead><tr><th>Alumno</th><th>Nivel</th><th class="num
     : '<p class="empty">Todavía no hay alumnos.</p>'}`);
 }
 
+// Plan de estudio (v1.5.2): estado actual (no depende del periodo). Notas de tema solo con includeNotes.
+const TOPIC_TAG = { pendiente: ['Pendiente', ''], 'en curso': ['En curso', ' cur'], dominado: ['Dominado', ' ok'] };
+function planSection(data, s, includeNotes) {
+  if (!s.plan) return '';
+  const pr = L.planProgress(s.plan), titles = new Map(data.tasks.map((t) => [t.id, t.title]));
+  const bar = (c) => `<div class="bar"><i style="width:${c.total ? (c.dominado / c.total) * 100 : 0}%"></i><i class="cur" style="width:${c.total ? (c.enCurso / c.total) * 100 : 0}%"></i></div>`;
+  const rows = pr.blocks.map((b) => `<tr><td>${esc(b.block)}</td><td class="num">${b.dominado} / ${b.total}</td><td class="num">${b.pct} %</td><td class="num">${b.enCurso}</td><td>${bar(b)}</td></tr>`).join('');
+  const topics = pr.blocks.map((b) => `<h3>${esc(b.block)}</h3><table><tbody>${b.topics.map((t) => {
+    const tasks = t.taskIds.map((id) => titles.get(id)).filter(Boolean);
+    return `<tr><td>${esc(t.title)}${tasks.length ? `<p class="text off">Tareas: ${esc(tasks.join(', '))}</p>` : ''}${includeNotes && t.note ? `<p class="text">${esc(t.note)}</p>` : ''}</td>` +
+      `<td class="num" style="width:90px">${esc(fmtDate(t.updated))}</td><td class="num" style="width:90px"><span class="tag${TOPIC_TAG[t.status][1]}">${TOPIC_TAG[t.status][0]}</span></td></tr>`;
+  }).join('')}</tbody></table>`).join('');
+  return `<div class="keep"><h2>Plan de estudio · ${esc(s.plan.name)}</h2>
+<div class="cards"><div class="card"><small>Dominados</small><b>${pr.dominado} / ${pr.total}</b></div><div class="card"><small>Avance</small><b>${pr.pct} %</b></div>
+<div class="card"><small>En curso</small><b>${pr.enCurso}</b></div><div class="card"><small>Pendientes</small><b>${pr.pendiente}</b></div></div></div>
+${pr.total ? `<table style="margin-top:10px"><thead><tr><th>Bloque</th><th class="num">Dominados</th><th class="num">%</th><th class="num">En curso</th><th>Avance</th></tr></thead><tbody>${rows}</tbody></table>${topics}` : '<p class="empty">El plan no tiene temas.</p>'}`;
+}
+
 // Para el alumno o sus padres: sin contacto ni notas internas de cada clase; importes solo con includePayments.
-function progreso(data, { studentId, from, to, includePayments }) {
+function progreso(data, { studentId, from, to, includePayments, includeNotes }) {
   const r = L.progresoReport(data, studentId, from, to), s = r.student, cur = data.settings.currency;
   const min = r.lessons.reduce((t, l) => t + l.minutes, 0);
   const dl = [['Nivel', s.level], ['Lichess', s.lichess && '@' + s.lichess], ['Alumno desde', fmtDate(s.createdAt)]]
@@ -80,6 +103,7 @@ function progreso(data, { studentId, from, to, includePayments }) {
   return page(`Progreso de ${s.name}`, data.settings.teacher, from, to, `
 <h2>Ficha</h2>${dl ? `<dl class="dl">${dl}</dl>` : '<p class="empty">Sin datos de ficha.</p>'}
 <h2>Objetivos</h2>${s.goals ? `<p class="text">${esc(s.goals)}</p>` : '<p class="empty">Sin objetivos anotados.</p>'}
+${planSection(data, s, includeNotes)}
 <h2>Notas de progreso</h2>${notes || '<p class="empty">Sin notas en este periodo.</p>'}
 <h2>Clases hechas · ${plural(r.lessons.length, 'clase', 'clases')}, ${hours(min)}</h2>
 ${lessons ? `<table><thead><tr><th>Fecha</th><th>Hora</th><th class="num">Duración</th></tr></thead><tbody>${lessons}</tbody></table>` : '<p class="empty">Sin clases hechas en este periodo.</p>'}
@@ -97,7 +121,7 @@ function checkOpts(o, data) {
   if (opts.kind === 'gestion') return { kind: 'gestion', from, to };
   if (opts.kind !== 'progreso') throw new Error('Tipo de informe no válido.');
   if (!data.students.some((s) => s.id === opts.studentId)) throw new Error('Elige un alumno para el informe.');
-  return { kind: 'progreso', studentId: opts.studentId, from, to, includePayments: opts.includePayments === true };
+  return { kind: 'progreso', studentId: opts.studentId, from, to, includePayments: opts.includePayments === true, includeNotes: opts.includeNotes === true };
 }
 
 const buildHtml = (data, opts) => (opts.kind === 'gestion' ? gestion(data, opts) : progreso(data, opts));

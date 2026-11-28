@@ -83,3 +83,12 @@ Mismo archivo de datos (`version: 1`). Contrato en el comentario de `src/tools/c
 - **Calendario (.ics)**: RFC 5545 con hora flotante (sin zona), CRLF, plegado a 75 octetos, UID `<id>@crm.chedex.app`. Próximos 90 días o fechas elegidas; respeta el filtro de alumno de la Agenda. Sin contactos ni notas; canceladas como `STATUS:CANCELLED`.
 - **Avisos del sistema**: `settings.notifyMinutes` (0–240, por defecto 10; 0 = sin avisos). Solo con la ventana del CRM abierta: resumen de las clases que quedan hoy la primera vez que se abre cada día y un aviso N minutos antes de cada clase programada. Texto con hora y nombre, nunca contacto.
 - Tests: `test/crm-v151.test.js` (fines de mes y año, bisiesto, cambio de hora, acentos, listas vacías, compatibilidad hacia delante).
+
+## v1.5.2 (2026-11-28)
+
+Sección «Plan de estudio» según `docs/2026-11-28-plan-estudio-design.md`. Mismo archivo (`version: 1`); campos opcionales `plans`, `student.plan` y `settings.stallDays` (los conserva la 1.5.1 por la regla de campos desconocidos). Contrato en el comentario de `src/tools/crm/preload.js`.
+
+- Tres plantillas de fábrica en `logic.js` (principiante, intermedio, avanzado; bloques Tácticas, Finales, Aperturas y Estrategia) con ids de tema estables y únicos (`pri-tac-1`…). Copiar una plantilla o duplicar un plan conserva los ids de tema, que es como «Añadir los temas nuevos del plan» sabe qué tiene ya cada alumno.
+- Decisiones: `updated` cambia con el estado o la nota del tema (no al vincular tareas); «estancado» solo cuenta alumnos activos y se cumple con `stallDays` días o más; «Próximo tema» prefiere el primero `en curso` y, si no hay, el primer `pendiente`. El plan entra en el informe de progreso con su estado actual (no depende del periodo).
+- Vínculos colgantes: la 1.5.1 puede borrar una tarea vinculada y dejar su `taskId` en un tema. Al leer o importar, la 1.5.2 descarta sin error esos `taskIds` inexistentes (reparación segura) y conserva el resto; el archivo nunca se aparta por esto. Al guardar desde la app, vincular una tarea inexistente sigue siendo error. El resto de la validación estricta no cambia.
+- Tests: `test/crm-v152.test.js`; el lector de la 1.5.1 es `test/fixtures/crm-logic-1.5.1.js` (copia de `git show 26d552f:src/tools/crm/logic.js`, comprobada si hay git).
