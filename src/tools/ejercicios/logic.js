@@ -45,11 +45,20 @@ function selectPuzzles(puzzles, { themes = [], minRating = 0, maxRating = 4000, 
     return true;
   });
   const n = Math.min(count, pool.length);
-  for (let i = 0; i < n; i++) { // Fisher-Yates parcial
-    const j = i + Math.floor(rng() * (pool.length - i));
+  for (let i = pool.length - 1; i > 0; i--) { // Fisher-Yates completo
+    const j = Math.floor(rng() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  return { picked: pool.slice(0, n), shortage: count - n, available: pool.length };
+  let picked = pool.slice(0, n);
+  if (want.size > 1) { // reparto equilibrado: por turnos, un problema de cada tema elegido
+    const buckets = new Map([...want].map((t) => [t, []]));
+    for (const p of pool) buckets.get(p.themes.find((t) => want.has(t))).push(p);
+    const lists = [...buckets.values()].filter((l) => l.length);
+    picked = [];
+    for (let k = 0; picked.length < n; k++) for (const l of lists) if (k < l.length && picked.length < n) picked.push(l[k]);
+  }
+  picked.sort((a, b) => a.rating - b.rating || (a.id < b.id ? -1 : 1)); // de más fácil a más difícil
+  return { picked, shortage: count - n, available: pool.length };
 }
 
 // En Lichess la FEN es anterior a la primera jugada, que es del rival: el diagrama es la posición tras ella.

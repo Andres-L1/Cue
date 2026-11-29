@@ -72,6 +72,11 @@ function pack(lines) {
   const none = L.selectPuzzles(list, { themes: ['mateIn3'], minRating: 0, maxRating: 4000, count: 6, exclude: new Set(), rng });
   assert.deepStrictEqual([none.picked.length, none.shortage], [0, 6]);
   assert.strictEqual(L.selectPuzzles(list, { themes: [], minRating: 0, maxRating: 4000, count: 6, rng }).picked.length, 6, 'sin temas = todos');
+  const asc = (a) => a.every((p, i) => !i || a[i - 1].rating <= p.rating);
+  assert.ok(asc(r.picked), 'ordenados de fácil a difícil');
+  const mix = L.selectPuzzles(list, { themes: ['fork', 'pin'], minRating: 0, maxRating: 4000, count: 6, rng }).picked;
+  assert.ok(asc(mix), 'ordenados con varios temas');
+  assert.deepStrictEqual([mix.filter((p) => p.themes[0] === 'fork').length, mix.filter((p) => p.themes[0] === 'pin').length], [3, 3], 'reparto equilibrado entre temas');
 }
 
 // ---------- Problema → diagrama ----------
