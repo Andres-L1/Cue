@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Sin red: solo archivos propios; imágenes data: permitidas. Lichess se consulta desde el proceso principal. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+  <title>Chedex · Seguimiento</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="side">
+      <header class="brand">
+        <img class="logo" src="../../../shared/logo.png" alt="">
+        <span class="wordmark">che<em>dex</em></span>
+        <span class="tag">SEGUIMIENTO</span>
+      </header>
+      <nav id="nav" class="nav" aria-label="Seguimiento">
+        <button type="button" data-view="list" data-k="nav-list"><svg viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M7 15l4-4 3 3 5-6"/></svg><span>Alumnos</span><span class="count" id="navCount" hidden></span></button>
+        <button type="button" data-k="nav-add"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>Añadir alumno</span></button>
+      </nav>
+      <p class="foot"><span>Datos solo en este equipo</span><span>ELO de Lichess</span></p>
+    </aside>
+
+    <main class="main" id="main">
+      <div id="banner" class="banner" role="alert" hidden></div>
+      <header class="top">
+        <div class="top-title">
+          <p class="eyebrow"><i></i><span id="viewEyebrow">Seguimiento</span></p>
+          <h1 id="viewTitle" tabindex="-1">Cargando…</h1>
+        </div>
+        <div id="viewActions" class="row"></div>
+      </header>
+      <div id="progress" class="progress" role="status" aria-live="polite" hidden><span id="progressText"></span><i><b id="progressBar"></b></i></div>
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="../../../shared/select.js"></script>
+  <script src="../../../shared/ui.js"></script>
+  <script src="../lichess.js"></script>
+  <script src="chart.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

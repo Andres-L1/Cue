@@ -11,8 +11,8 @@ assert.strictEqual(decide({ token: 't', result: 'valid' }, 0).state, 'ok');
 
 const ids = (role) => tools.list(role).map((m) => m.id);
 assert.deepStrictEqual(ids('cliente'), ['teleprompter', 'board-video', 'carousel']);
-assert.deepStrictEqual(ids('profesor'), ['crm', 'torneos']);
-assert.deepStrictEqual(ids('admin'), ['teleprompter', 'board-video', 'carousel', 'crm', 'torneos']);
+assert.deepStrictEqual(ids('profesor'), ['crm', 'torneos', 'ejercicios', 'seguimiento']);
+assert.deepStrictEqual(ids('admin'), ['teleprompter', 'board-video', 'carousel', 'crm', 'torneos', 'ejercicios', 'seguimiento']);
 assert.deepStrictEqual(ids('alumno'), [], 'rol sin herramientas → lista vacía');
 assert.strictEqual(tools.launch('crm', 'cliente'), false, 'el cliente no abre el CRM');
 assert.strictEqual(tools.launch('carousel', 'profesor'), false, 'el profesor no abre el Carrusel');

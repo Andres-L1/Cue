@@ -1,0 +1,111 @@
+// Seguimiento: almacén local (proceso principal, sin Electron para probarlo con node). <dir>/seguimiento.json, escritura atómica.
+// { version: 1, manual: [{ id, name, lichess }], lichess: { 'crm:<id>': usuario }, cache: { <id>: { username, fetchedAt, history, user } } }
+// Puede contener nombres de menores y no va cifrado (mismo aviso que Torneos). Nunca registra datos en logs.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { validUser, cleanUser } = require('./lichess');
+
+const empty = () => ({ version: 1, manual: [], lichess: {}, cache: {} });
+const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+
+function sanitize(d) {
+  const o = obj(d);
+  if (o.version !== 1) throw new Error('formato desconocido');
+  return {
+    version: 1,
+    manual: (Array.isArray(o.manual) ? o.manual : []).filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string' && validUser(m.lichess)),
+    lichess: Object.fromEntries(Object.entries(obj(o.lichess)).filter(([, v]) => validUser(v))),
+    cache: Object.fromEntries(Object.entries(obj(o.cache)).filter(([, c]) => c && typeof c.username === 'string' && typeof c.fetchedAt === 'string')),
+  };
+}
+
+// Alumnos del CRM (con el usuario puesto aquí si lo hay) + manuales. La caché solo vale si es del usuario actual.
+function listPeople(crm, data) {
+  const cacheFor = (id, u) => { const c = data.cache[id]; return c && u && c.username.toLowerCase() === u.toLowerCase() ? c : null; };
+  const fromCrm = crm.map((s) => { const id = 'crm:' + s.id; const lichess = data.lichess[id] || s.lichess; return { id, name: s.name, lichess, source: 'crm', cache: cacheFor(id, lichess) }; });
+  const manual = data.manual.map((m) => ({ ...m, source: 'manual', cache: cacheFor(m.id, m.lichess) }));
+  return [...fromCrm, ...manual];
+}
+
+function createStore(dir, { now = () => new Date(), newId = () => crypto.randomUUID() } = {}) {
+  const file = path.join(dir, 'seguimiento.json');
+  let data = null;
+  let warning = '';
+
+  function load() {
+    warning = '';
+    let txt;
+    try { txt = fs.readFileSync(file, 'utf8'); } catch (e) {
+      if (e.code === 'ENOENT') return (data = empty());
+      throw new Error('No se pudo leer el archivo de Seguimiento. Comprueba los permisos de la carpeta.');
+    }
+    try { data = sanitize(JSON.parse(txt)); } catch {
+      const d = now();
+      const stamp = `${d.getFullYear()}-${[d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')}-${[d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join('')}`;
+      const aside = path.join(dir, `seguimiento.corrupt-${stamp}.json`);
+      try { fs.renameSync(file, aside); } catch { throw new Error('Los datos de Seguimiento no se pueden leer y no se han podido apartar. Cierra otros programas que usen el archivo.'); }
+      data = empty();
+      warning = `Los datos de Seguimiento no se podían leer y se han apartado sin borrarlos en ${aside}. Los alumnos del CRM siguen apareciendo; actualiza para volver a ver sus gráficas.`;
+    }
+    return data;
+  }
+  const get = () => data || load();
+
+  function save(next) {
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(tmp, JSON.stringify(next));
+      fs.renameSync(tmp, file);
+    } catch {
+      try { fs.unlinkSync(tmp); } catch { /* ya no existe */ }
+      throw new Error('No se pudo guardar Seguimiento. Comprueba el espacio libre y los permisos de la carpeta.');
+    }
+    data = next; // solo si el disco lo tiene
+  }
+
+  const user = (raw, required) => {
+    const u = cleanUser(raw);
+    if (!u && !required) return '';
+    if (!validUser(u)) throw new Error('El usuario de Lichess no es válido (de 2 a 30 letras, números, - o _).');
+    return u;
+  };
+
+  return {
+    file, load, get,
+    warning: () => warning,
+    addManual({ name, lichess } = {}) {
+      const n = String(name == null ? '' : name).trim().slice(0, 80);
+      if (!n) throw new Error('Falta el nombre del alumno.');
+      const m = { id: 'm:' + newId(), name: n, lichess: user(lichess, true) };
+      save({ ...get(), manual: [...get().manual, m] });
+      return m;
+    },
+    // Alumno manual: cambia su usuario. Alumno del CRM: usuario guardado solo aquí ('' vuelve al del CRM).
+    setLichess(id, raw) {
+      const d = get();
+      if (String(id).startsWith('crm:')) {
+        const u = user(raw, false);
+        const lichess = { ...d.lichess };
+        if (u) lichess[id] = u; else delete lichess[id];
+        return save({ ...d, lichess });
+      }
+      if (!d.manual.some((m) => m.id === id)) throw new Error('Ese alumno ya no existe.');
+      const u = user(raw, true);
+      save({ ...d, manual: d.manual.map((m) => (m.id === id ? { ...m, lichess: u } : m)) });
+    },
+    remove(id) {
+      if (String(id).startsWith('crm:')) throw new Error('Los alumnos del CRM se dan de baja desde el CRM.');
+      const d = get();
+      const cache = { ...d.cache }; delete cache[id];
+      save({ ...d, manual: d.manual.filter((m) => m.id !== id), cache });
+    },
+    setCache(id, entry) {
+      const d = get();
+      save({ ...d, cache: { ...d.cache, [id]: entry } });
+    },
+  };
+}
+
+module.exports = { createStore, listPeople };

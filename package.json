@@ -1,11 +1,11 @@
 {
   "name": "chedex-launcher",
-  "version": "1.5.4",
+  "version": "1.6.0",
   "description": "Launcher de herramientas para creadores de contenido",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/logic.test.js && node test/roles.test.js && node test/crm.test.js && node test/crm-v151.test.js && node test/crm-v152.test.js && node test/torneos.test.js && node test/torneos-engine.test.js",
+    "test": "node test/logic.test.js && node test/roles.test.js && node test/crm.test.js && node test/crm-v151.test.js && node test/crm-v152.test.js && node test/torneos.test.js && node test/torneos-engine.test.js && node test/ejercicios.test.js && node test/seguimiento.test.js && node test/registro.test.js",
     "dist": "electron-builder"
   },
   "license": "MIT",

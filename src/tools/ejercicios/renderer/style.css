@@ -1,0 +1,56 @@
+/* Ejercicios: parte de los estilos comunes de Chedex (shared/tool.css) y añade solo lo propio. */
+@import url('../../../shared/tool.css');
+
+/* ---------- Sin base ---------- */
+.hero { flex-direction: row; align-items: center; gap: 28px; padding: 28px; max-width: 920px;
+  background: linear-gradient(150deg, rgba(238,123,48,.12), transparent 55%), var(--panel); border-color: rgba(238,123,48,.35); }
+.hero-text { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.hero-text h2 { font-size: 24px; }
+.hero-text > p:not([class]) { margin: 0; color: var(--muted); line-height: 1.55; max-width: 60ch; }
+.hero-art { flex: none; padding: 10px; border-radius: 14px; background: #0d0e10; border: 1px solid var(--line); }
+.mb { display: grid; grid-template-columns: repeat(4, 34px); grid-auto-rows: 34px; border-radius: 6px; overflow: hidden; }
+.mb i { background: #f1e9dc; } .mb i.d { background: #c99b74; }
+.facts { display: flex; gap: 10px; flex-wrap: wrap; }
+.fact { padding: 10px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); min-width: 120px; }
+.fact small { display: block; font: 500 10px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.fact b { font-size: 18px; font-weight: 800; }
+
+/* ---------- Descargando ---------- */
+.dl-panel { max-width: 640px; }
+.progress { height: 12px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+.progress i { display: block; height: 100%; background: linear-gradient(90deg, #f39a5c, var(--orange)); transition: width .2s; }
+
+/* ---------- Generador ---------- */
+.gen { display: grid; grid-template-columns: minmax(340px, 430px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.form { gap: 18px; }
+.tgroup { display: flex; flex-direction: column; gap: 6px; }
+.tchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tchip { cursor: pointer; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: #d6d4cc; font: 500 13px var(--font); }
+.tchip:hover { border-color: #3a3d44; color: var(--text); }
+.tchip[aria-pressed="true"] { border-color: var(--orange); background: rgba(238,123,48,.14); color: var(--text); font-weight: 700; }
+.levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.level { cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 9px 10px; border-radius: 11px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-family: var(--font); text-align: left; }
+.level b { font-size: 13.5px; } .level small { font-size: 11.5px; color: var(--muted); }
+.level:hover { border-color: #3a3d44; }
+.level[aria-pressed="true"] { border-color: var(--orange); box-shadow: var(--halo); background: rgba(238,123,48,.07); }
+:is(.tchip, .level):focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+/* ---------- Vista previa ---------- */
+.pv-empty { min-height: 240px; justify-content: center; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+.pcard { margin: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); }
+.pcard figcaption { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.pcard .n { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 7px; background: var(--orange); color: #1a1a1a; font-size: 12px; font-weight: 800; }
+.pcard .elo { margin-left: auto; font: 500 11px var(--mono); color: var(--muted); }
+.pcard img { display: block; width: 100%; aspect-ratio: 1; border-radius: 6px; }
+.pcard details { font-size: 12.5px; color: var(--muted); }
+.pcard summary { cursor: pointer; font-weight: 700; color: #c9c8c2; }
+.pcard summary:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: 4px; }
+.pcard details p { margin: 4px 0 0; color: var(--text); font-family: var(--mono); font-size: 12px; }
+
+@media (max-width: 1060px) {
+  .gen { grid-template-columns: minmax(0, 1fr); }
+  .hero { flex-direction: column; align-items: flex-start; }
+}
+.check span { display: flex; flex-direction: column; gap: 2px; }
+.check small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }

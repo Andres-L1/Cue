@@ -8,6 +8,18 @@ const tools = [
   { manifest: require('./torneos/manifest'), open: require('./torneos').open },
 ];
 
+// Herramientas nuevas e independientes: si una falla al cargarse se omite (con aviso) y el launcher y las demás siguen igual.
+function load(id, req = require) {
+  try { return { manifest: req(`./${id}/manifest`), open: req(`./${id}`).open }; } catch (e) {
+    console.warn(`Herramienta «${id}» no disponible: ${e && e.message}`);
+    return null;
+  }
+}
+for (const id of ['ejercicios', 'seguimiento']) {
+  const t = load(id);
+  if (t) tools.push(t);
+}
+
 // Solo las del rol dado (etiqueta de visibilidad, no seguridad).
 const forRole = (role) => tools.filter((t) => t.manifest.roles.includes(role));
 
@@ -19,4 +31,5 @@ module.exports = {
     t.open();
     return true;
   },
+  load, // solo para pruebas
 };
