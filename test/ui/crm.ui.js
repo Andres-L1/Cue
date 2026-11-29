@@ -102,5 +102,171 @@ T.run(async () => {
   ok(await u.has('#setD') && await u.has('[data-k="set-save"]'), 'ajustes: formulario');
   ok(await u.has('.backups'), 'ajustes: lista de copias');
 
+  // ---------- Formularios y flujos que guardan (altas, ediciones, validaciones, series, recibo, .ics, PDF, copia) ----------
+  // Con otras ventanas de Electron abiertas a la vez, la del CRM puede quedar en segundo plano y Chromium retrasa sus eventos.
+  win.webContents.setBackgroundThrottling(false);
+  const data = async () => (await u.js('crm.get()')).data;
+  const top = `[...document.querySelectorAll('dialog[open]')].pop()`; // el diálogo de arriba (choose/ask se abren sobre el formulario)
+  const fill = (label, v) => u.js(`(() => {
+    const f = [...${top}.querySelectorAll('.field')].find((x) => { const l = x.querySelector('label,.flabel'); return l && l.textContent.replace(/ \\*$/, '').trim() === ${JSON.stringify(label)}; });
+    if (!f) throw new Error('no existe el campo ' + ${JSON.stringify(label)});
+    const v = ${JSON.stringify(v)}, e = f.querySelector('.checks') ? null : f.querySelector('textarea,select,input');
+    if (!e) f.querySelectorAll('input[type=checkbox]').forEach((c) => { c.checked = v.includes(c.value); });
+    else if (e.type === 'checkbox') e.checked = v; else e.value = v;
+    f.dispatchEvent(new Event('input', { bubbles: true })); f.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  const msgs = () => u.js(`[...${top}.querySelectorAll('.field-msg,.form-error')].map((e) => e.textContent).filter(Boolean)`);
+  const preview = async () => (await u.js(`(${top}.querySelector('.preview') || {}).textContent || ''`));
+  // Tras pulsar, espera a que el formulario termine de guardar (su botón se desactiva mientras tanto).
+  const idle = async () => { await wait(300); await T.until(async () => !(await u.has('dialog[open] button[type=submit]:disabled')), 10000); await wait(150); };
+  const submit = async () => { await u.js(`${top}.querySelector('button[type=submit]').click()`); await idle(); };
+  const pick = async (text) => { win.focus(); await u.js(`[...${top}.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}).click()`); await idle(); };
+  // Comprobación sobre los datos guardados: espera hasta 10 s (guardar escribe el archivo y la copia diaria).
+  const okw = async (fn, msg) => ok(await T.until(async () => { try { return !!(await fn(await data())); } catch { return false; } }, 10000), msg);
+  // Clic por JS (no por coordenadas): un aviso flotante no puede tapar el botón.
+  const kk = async (dk) => { if (!(await u.js(`(() => { const e = document.querySelector('[data-k="${dk}"]'); if (e) e.click(); return !!e; })()`))) throw new Error('no existe ' + dk); await wait(250); };
+  const fileOk = async (name, check) => { const f = path.join(T.out, name); H.nextSave = f; await check(); await T.until(() => fs.existsSync(f) && fs.statSync(f).size > 0, 15000); H.nextSave = null; return fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(0); };
+
+  // Alta de alumno: validaciones y guardado (el Lichess se limpia en la lógica).
+  await nav('alumnos', 'Alumnos');
+  await kk('a-student'); await wait(300);
+  await submit();
+  ok((await msgs()).includes('Escribe el nombre del alumno.') && await u.dlg(), 'alta alumno: nombre obligatorio');
+  await fill('Nombre', 'Alumno Prueba'); await fill('Usuario de Lichess', 'x'); await submit();
+  ok((await msgs()).some((m) => m.startsWith('Solo letras')), 'alta alumno: Lichess no válido');
+  await fill('Usuario de Lichess', 'https://lichess.org/@/tester_1'); await submit();
+  let D = await data();
+  const ns = D.students.find((s) => s.name === 'Alumno Prueba');
+  ok(!(await u.dlg()) && ns && ns.lichess === 'tester_1' && D.students.length === 5, 'alta alumno: guardado');
+  ok((await u.texts('.ficha-id h2'))[0] === 'Alumno Prueba', 'alta alumno: se abre su ficha');
+  const sid = ns ? ns.id : '';
+  await kk('f-edit'); await wait(300); await fill('Nivel o ELO', '1300'); await submit();
+  await okw((d) => d.students.find((s) => s.id === sid).level === '1300', 'editar alumno: guardado');
+
+  // Nota de progreso.
+  await u.click('.note-form button[type=submit]');
+  ok((await u.texts('.note-form .field-msg'))[0] === 'Escribe la nota.', 'nota: texto obligatorio');
+  await u.setVal('.note-form textarea', 'Primera nota'); await u.click('.note-form button[type=submit]'); await wait(300);
+  await okw((d) => d.students.find((s) => s.id === sid).notes.length === 1, 'nota: añadida');
+
+  // Clase desde la ficha: validación de duración y guardado.
+  await kk('f-lesson'); await wait(300);
+  await fill('Duración (minutos)', '0'); await submit();
+  ok((await msgs()).includes('Entre 1 y 600 minutos.'), 'nueva clase: duración validada');
+  await fill('Duración (minutos)', '45'); await fill('Hora', '10:30'); await submit();
+  const nl = (await data()).lessons.find((l) => l.studentId === sid && l.minutes === 45 && l.time === '10:30' && l.status === 'programada');
+  ok(nl, 'nueva clase: guardada');
+  await kk('done-' + nl.id); await wait(300);
+  await okw((d) => d.lessons.find((l) => l.id === nl.id).status === 'hecha', 'clase: marcar hecha');
+
+  // Serie semanal: vista previa, alta, edición «esta y las siguientes» y borrado de las siguientes.
+  await nav('agenda', 'Agenda');
+  await kk('a-series'); await wait(300);
+  await fill('Alumno', sid);
+  ok((await preview()).startsWith('Se crearán 10 clases'), 'serie: vista previa «' + (await preview()) + '»');
+  await submit();
+  const series = () => data().then((d) => d.lessons.filter((l) => l.studentId === sid && l.seriesId).sort((a, b) => (a.date < b.date ? -1 : 1)));
+  let ser = await series();
+  ok(!(await u.dlg()) && ser.length === 10 && new Set(ser.map((l) => l.seriesId)).size === 1, 'serie: 10 clases creadas');
+  await kk('a-series'); await wait(300); await fill('Alumno', sid);
+  ok((await preview()).startsWith('Ya existen las 10 clases'), 'serie repetida: no duplica');
+  await u.key('Escape'); await wait(200);
+  await nav('alumnos', 'Alumnos'); await kk('srow-' + sid);
+  await kk('edl-' + ser[1].id); await wait(300);
+  await fill('Nota de la clase', 'cambio serie'); await submit();
+  ok(await u.has('dialog[open] #chP'), 'editar clase de serie: pregunta el alcance');
+  await pick('Esta y las siguientes');
+  await okw(async () => { ser = await series(); return ser[0].note === '' && ser.slice(1).every((l) => l.note === 'cambio serie') && !(await u.dlg()); }, 'serie: cambio aplicado a esta y las siguientes');
+  await kk('edl-' + ser[5].id); await wait(300);
+  await pick('Borrar'); await wait(200);
+  await pick('Esta y las siguientes');
+  await okw(async () => (await series()).length === 5 && !(await u.dlg()), 'serie: borradas esta y las siguientes');
+
+  // Cobro: importe validado, guardado en céntimos y recibo en PDF.
+  await nav('cobros', 'Cobros');
+  await kk('a-pay'); await wait(300);
+  await fill('Alumno', sid); await fill('Importe (€)', 'abc'); await submit();
+  ok((await msgs()).some((m) => m.startsWith('Importe no válido')), 'nuevo cobro: importe validado');
+  await fill('Importe (€)', '1.234,50'); await fill('Clases que incluye', '5'); await submit();
+  const pay = (await data()).payments.find((p) => p.studentId === sid);
+  ok(!(await u.dlg()) && pay && pay.amount === 123450 && pay.lessons === 5, 'nuevo cobro: guardado en céntimos');
+  const rec = await fileOk('recibo.pdf', () => kk('rc-' + pay.id));
+  ok(rec.slice(0, 4).toString() === '%PDF', 'recibo: PDF generado');
+  await kk('ep-' + pay.id); await wait(300); await fill('Nota', 'Bono editado'); await submit();
+  await okw((d) => d.payments.find((p) => p.id === pay.id).note === 'Bono editado', 'editar cobro: guardado');
+  await kk('dp-' + pay.id); await wait(300);
+  ok((await u.texts('dialog[open] #askP'))[0].includes('1.234,50'), 'borrar cobro: confirmación con el importe');
+  await pick('Borrar');
+  await okw((d) => !d.payments.some((p) => p.id === pay.id), 'borrar cobro: borrado');
+
+  // Exportar agenda (.ics).
+  await nav('agenda', 'Agenda');
+  const icsTxt = await fileOk('agenda.ics', async () => { await kk('a-ics'); await wait(300); await submit(); });
+  ok(icsTxt.toString().includes('BEGIN:VCALENDAR') && icsTxt.toString().includes('BEGIN:VEVENT'), '.ics: calendario con clases');
+  ok(!(await u.dlg()), '.ics: diálogo cerrado');
+
+  // Tareas: FEN no válida, alta de partida con enlace y asignación.
+  await nav('tareas', 'Tareas');
+  await kk('a-task'); await wait(300);
+  await fill('Título', 'FEN mala'); await fill('FEN', 'esto no es fen'); await submit();
+  ok(await u.dlg() && (await msgs()).length > 0 && !(await data()).tasks.some((t) => t.title === 'FEN mala'), 'nueva tarea: FEN no válida rechazada');
+  await fill('Tipo', 'partida'); await fill('Título', 'Partida enlace'); await submit();
+  ok((await msgs()).includes('Escribe un PGN o un enlace.'), 'nueva tarea: PGN o enlace obligatorio');
+  await fill('Enlace', 'https://lichess.org/abcdefgh'); await submit();
+  const task = (await data()).tasks.find((t) => t.title === 'Partida enlace');
+  ok(!(await u.dlg()) && task && task.kind === 'partida' && task.fen === '', 'nueva tarea: partida guardada');
+  await kk('as-' + task.id); await wait(300); await fill('Alumno', sid); await submit();
+  await okw((d) => d.tasks.find((t) => t.id === task.id).assigned.some((a) => a.studentId === sid), 'asignar tarea: guardado');
+  await kk(`ta-${task.id}-${sid}`); await wait(300);
+  await okw((d) => d.tasks.find((t) => t.id === task.id).assigned[0].done === true, 'tarea: marcar hecha');
+  await kk(`un-${task.id}-${sid}`); await wait(300); await pick('Quitar');
+  await okw((d) => d.tasks.find((t) => t.id === task.id).assigned.length === 0, 'tarea: quitar asignación');
+  await kk('dt-' + task.id); await wait(300); await pick('Borrar');
+  await okw((d) => !d.tasks.some((t) => t.id === task.id), 'tarea: borrada');
+
+  // Editor de planes: tema nuevo y subirlo; nota de un tema en la ficha.
+  await nav('planes', 'Plan de estudio');
+  await kk('pd-topic'); await wait(300);
+  await fill('Tema', 'Tema de prueba'); await submit();
+  let plan = (await data()).plans[0];
+  const nt = plan.topics.find((t) => t.title === 'Tema de prueba');
+  ok(nt && nt.block === plan.topics[0].block, 'plan: tema añadido');
+  const before = plan.topics.indexOf(nt);
+  await kk('up-' + nt.id); await wait(400);
+  await okw((d) => d.plans[0].topics.findIndex((t) => t.id === nt.id) < before, 'plan: tema subido');
+  await kk('pd-assign'); await wait(300); await fill('Alumno', 's1'); await submit();
+  await okw((d) => d.students.find((s) => s.id === 's1').plan, 'plan: asignado a otro alumno desde el editor');
+  await kk('pd-dup'); await okw((d) => d.plans.length === 2, 'plan: duplicado');
+  await nav('alumnos', 'Alumnos'); await kk('srow-s0'); await kk('tab-plan');
+  const t0 = (await data()).students.find((s) => s.id === 's0').plan.topics[0];
+  await kk('tn-' + t0.id); await wait(300); await fill('Nota', 'Nota del tema'); await submit();
+  await okw((d) => d.students.find((s) => s.id === 's0').plan.topics[0].note === 'Nota del tema', 'nota de tema: guardada');
+  await kk('tl-' + t0.id); await wait(300); await submit();
+  await okw((d) => d.students.find((s) => s.id === 's0').plan.topics[0].taskIds.length === 1, 'tema: tarea vinculada');
+  const ppdf = await fileOk('progreso.pdf', async () => { await kk('pl-pdf'); await wait(300); await submit(); });
+  ok(ppdf.slice(0, 4).toString() === '%PDF', 'plan: PDF de progreso generado');
+  await kk('tab-ficha');
+
+  // Ajustes: validación y guardado.
+  await nav('ajustes', 'Ajustes');
+  await u.setVal('#setD', '0'); await kk('set-save'); await wait(300);
+  ok((await u.texts('#view .form-error'))[0] === 'Los días de recordatorio deben ser un número entre 1 y 365.', 'ajustes: días validados');
+  await u.setVal('#setD', '30'); await kk('set-save'); await wait(400);
+  await okw((d) => d.settings.reminderDays === 30, 'ajustes: guardados');
+  const bk = await fileOk('copia.json', () => kk('bk-exp'));
+  ok(JSON.parse(bk.toString()).students.length === 5, 'copia exportada');
+
+  // Informe de gestión en PDF.
+  await nav('informes', 'Informes');
+  const rep = await fileOk('informe.pdf', () => kk('rep-go'));
+  ok(rep.slice(0, 4).toString() === '%PDF', 'informe: PDF generado');
+
+  // Borrar alumno: confirma y borra sus clases y cobros.
+  await nav('alumnos', 'Alumnos'); await kk('srow-' + sid);
+  await kk('f-del'); await wait(300);
+  ok(await u.has('dialog[open] #askT'), 'borrar alumno: pide confirmación');
+  await pick('Borrar');
+  await okw((d) => d.students.length === 4 && !d.lessons.some((l) => l.studentId === sid) && !d.payments.some((p) => p.studentId === sid), 'borrar alumno: borrado con sus clases y cobros');
+
   T.snapshot({ 'window.crm': await u.apiKeys('crm'), 'window.CrmLogic': await u.apiKeys('CrmLogic') });
 });

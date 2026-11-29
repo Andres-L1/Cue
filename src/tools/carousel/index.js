@@ -1,15 +1,12 @@
 const { BrowserWindow, ipcMain, dialog } = require('electron');
+const { reuse, createWindow, once } = require('../../shared/tool-window');
 const fs = require('fs/promises');
 const path = require('path');
 const { finalFen } = require('./position');
 
 let win = null;
 
-// Los canales IPC son del proceso, no de la ventana: se registran una sola vez.
-let ipcReady = false;
-function setupIpc() {
-  if (ipcReady) return;
-  ipcReady = true;
+const setupIpc = once(() => {
   ipcMain.handle('carousel:position', async (_e, text) => {
     try {
       return { ok: true, fen: finalFen(text) };
@@ -41,21 +38,13 @@ function setupIpc() {
       return { ok: false, error: 'No se pudieron guardar las imágenes en esa carpeta. Elige otra.' };
     }
   });
-}
+});
 
 function open() {
-  if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
+  if (reuse(win)) return;
   setupIpc();
 
-  win = new BrowserWindow({
-    width: 1200, height: 860, minWidth: 900, minHeight: 640,
-    backgroundColor: '#0a0a0b', title: 'Chedex · Carrusel', icon: path.join(__dirname, '..', '..', '..', 'build', 'icon.png'), autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false },
-  });
-  win.setMenuBarVisibility(false);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win = createWindow(__dirname, { width: 1200, height: 860, minWidth: 900, minHeight: 640, title: 'Chedex · Carrusel' });
   win.on('closed', () => { win = null; });
 }
 

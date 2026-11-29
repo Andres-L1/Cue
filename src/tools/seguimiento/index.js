@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, dialog, session } = require('electron');
+const { app, dialog } = require('electron');
+const { reuse, createWindow, lockPartition, once, owns, guardedHandle } = require('../../shared/tool-window');
 const fs = require('fs/promises');
 const path = require('path');
 const S = require('./lichess');
@@ -10,7 +11,6 @@ const report = require('../../shared/pdf'); // toPdf común
 // Sesión propia de la ventana y de sus PDF: se bloquea toda petición que no sea a archivos locales.
 // Lichess se consulta solo desde este proceso (fetch de Node), de una en una.
 const PARTITION = 'seguimiento';
-const ICON = path.join(__dirname, '..', '..', '..', 'build', 'icon.png');
 const PAUSE = 1000; // entre alumnos, para no cargar a Lichess
 let win = null;
 let store = null;
@@ -21,19 +21,11 @@ const people = () => listPeople(readCrmStudents(crmFile()), store.get());
 const state = (extra) => ({ ok: true, people: people(), today: S.todayISO(), warning: store.warning(), busy, ...extra });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let ipcReady = false;
-function setupIpc() {
-  if (ipcReady) return;
-  ipcReady = true;
+const setupIpc = once(() => {
   store = createStore(path.join(app.getPath('userData'), 'seguimiento'));
-  const ses = session.fromPartition(PARTITION);
-  ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|data|devtools):/i.test(d.url) }));
-  ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  lockPartition(PARTITION);
 
-  const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...args) => {
-    if (!win || win.isDestroyed() || e.sender !== win.webContents) return { ok: false, error: 'Ventana no autorizada.' };
-    try { return await fn(...args); } catch (err) { return { ok: false, error: err.message }; }
-  });
+  const handle = guardedHandle((sender) => owns(win, sender));
 
   handle('seguimiento:list', () => state());
 
@@ -75,20 +67,12 @@ function setupIpc() {
     try { await fs.writeFile(filePath, pdf); } catch { throw new Error('No se pudo guardar el PDF en esa ubicación. Elige otra.'); }
     return { ok: true, file: filePath };
   });
-}
+});
 
 function open() {
-  if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
+  if (reuse(win)) return;
   setupIpc();
-  win = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 900, minHeight: 600,
-    backgroundColor: '#0a0a0b', title: 'Chedex · Seguimiento', icon: ICON, autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false },
-  });
-  win.setMenuBarVisibility(false);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win = createWindow(__dirname, { width: 1280, height: 860, minWidth: 900, minHeight: 600, title: 'Chedex · Seguimiento', partition: PARTITION });
   win.on('closed', () => { win = null; });
 }
 

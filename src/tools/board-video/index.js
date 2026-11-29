@@ -1,16 +1,12 @@
 const { BrowserWindow, ipcMain, dialog } = require('electron');
+const { reuse, createWindow, once } = require('../../shared/tool-window');
 const fs = require('fs/promises');
-const path = require('path');
 const { parsePgn, fetchLichessPgn, fetchStudyPgn } = require('../../shared/pgn');
 const { gameIdFromLink, studyFromLink } = require('./renderer/logic');
 
 let win = null;
 
-// Los canales IPC son del proceso, no de la ventana: se registran una sola vez.
-let ipcReady = false;
-function setupIpc() {
-  if (ipcReady) return;
-  ipcReady = true;
+const setupIpc = once(() => {
   ipcMain.handle('board-video:load', async (_e, req) => {
     try {
       let text = String((req && req.text) || '');
@@ -43,22 +39,17 @@ function setupIpc() {
       return { ok: false, error: 'No se pudo guardar el vídeo en esa carpeta.' };
     }
   });
-}
+});
 
 function open() {
-  if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
+  if (reuse(win)) return;
   setupIpc();
 
-  win = new BrowserWindow({
-    width: 1120, height: 800, minWidth: 860, minHeight: 620,
-    backgroundColor: '#0a0a0b', title: 'Chedex · Tablero a vídeo', icon: path.join(__dirname, '..', '..', '..', 'build', 'icon.png'), autoHideMenuBar: true,
+  win = createWindow(__dirname, {
+    width: 1120, height: 800, minWidth: 860, minHeight: 620, title: 'Chedex · Tablero a vídeo',
     // Sin throttling: la grabación va en tiempo real y no debe frenarse en segundo plano.
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+    webPreferences: { backgroundThrottling: false },
   });
-  win.setMenuBarVisibility(false);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.on('closed', () => { win = null; });
 }
 

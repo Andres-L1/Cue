@@ -32,6 +32,7 @@ T.run(async () => {
     await u.k('wz-next');
     ok((await u.texts('[data-k="wz-step-title"]'))[0].startsWith('4.'), 'paso 4: duración');
     if (format === 'suizo') await u.setVal('[data-k="wz-rounds"]', '3');
+    if (format === 'liga') ok(await u.has('[data-k="wz-two"]'), 'liga: opción a dos partidas');
     ok((await u.texts('.poster-title'))[0] === name, 'cartel en vivo con el nombre');
     await u.k('wz-next');
     ok(await until(async () => (await title()) === name), 'torneo creado: ' + await title());
@@ -39,6 +40,22 @@ T.run(async () => {
   const addPlayers = async (people) => {
     for (const [n, r] of people) { await u.k('np-name'); await u.type(n); if (r) { await u.k('np-rating'); await u.type(r); } await u.key('Return'); await wait(200); }
   };
+
+  const noToasts = () => u.js(`document.querySelectorAll('.toast').forEach((e) => e.remove())`);
+
+  // Validaciones del asistente y cancelar.
+  await u.k('nav-asistente');
+  await u.k('wz-next');
+  ok((await u.texts('#wzError'))[0] === 'Ponle un nombre al torneo.' && await u.js(`document.querySelector('[data-k="wz-name"]').getAttribute('aria-invalid') === 'true'`), 'asistente: nombre obligatorio');
+  await u.k('wz-name'); await u.type('Borrador'); await u.k('wz-next'); await u.k('wz-next');
+  await u.k('pace-otro'); await u.setVal('[data-k="wz-min"]', '0');
+  ok((await u.texts('#wzEst'))[0].startsWith('Cada ronda dura unos'), 'asistente: estimación con ritmo propio');
+  await u.k('wz-next');
+  ok((await u.texts('#wzError'))[0] === 'Los minutos van de 1 a 300.', 'asistente: minutos fuera de rango');
+  await u.k('wz-back');
+  ok((await u.texts('[data-k="wz-step-title"]'))[0].startsWith('2.'), 'asistente: atrás');
+  await u.k('wz-cancel'); await u.clickText('dialog[open] button', 'Salir'); await wait(300);
+  ok((await title()) === 'Mis torneos', 'asistente: cancelar con confirmación');
 
   // ---- Suizo de 6 jugadores, 3 rondas ----
   await wizard('Abierto de prueba Ñandú', 'suizo');
@@ -58,7 +75,23 @@ T.run(async () => {
     ok(await until(async () => (await u.count(`[data-k^="mesa-${n}-"]`)) >= 3), `rondas: ronda ${n} generada`);
     await results(n, ['1', '2', 'x']);
   }
+  // Deshacer la ronda 3 y volver a generarla.
+  await noToasts();
+  await u.k('r-undo'); await u.clickText('dialog[open] button', 'Deshacer ronda'); await wait(500);
+  ok(await u.count('[data-k^="rs-"]') === 2 && await u.has('[data-k="r-next"]'), 'rondas: ronda 3 deshecha');
+  await u.k('r-next'); await wait(400);
+  ok(await until(async () => (await u.count('[data-k^="mesa-3-"]')) >= 3), 'rondas: ronda 3 generada de nuevo');
+  await results(3, ['1', '2', 'x']);
   ok(await u.count('[data-k^="rs-"]') === 3, 'rondas: selector con 3 rondas');
+  // Editar datos con rondas: formato bloqueado.
+  await u.k('act-edit');
+  ok((await title()) === 'Editar torneo', 'editar: asistente en modo edición');
+  await u.k('wz-s2');
+  ok(await u.js(`document.querySelectorAll('input[name="format"]:disabled').length === 3`), 'editar: formato bloqueado con rondas');
+  await u.k('wz-s3');
+  ok((await u.texts('[data-k="wz-next"]'))[0] === 'Guardar cambios', 'editar: botón Guardar cambios');
+  await u.k('wz-next');
+  ok(await until(async () => (await title()) === 'Abierto de prueba Ñandú'), 'editar: datos guardados');
   await u.k('tab-clasificacion');
   ok(await u.count('table.standings tbody tr') === 6, 'clasificación: 6 filas');
   ok(!(await u.has('[data-k="tab-cuadro"]')), 'suizo: sin pestaña Cuadro');
@@ -75,6 +108,13 @@ T.run(async () => {
   ok(await until(async () => (await p.texts('#name'))[0] === 'Abierto de prueba Ñandú' && (await p.count('#stage *')) > 3), 'proyección: nombre y ronda en pantalla');
   await u.k('pm-clasificacion'); await u.k('pt-claro'); await wait(500);
   await u.k('pt-oscuro');
+  // Cuenta atrás: empezar, pausar, reiniciar.
+  await u.k('tm-start'); await wait(1500);
+  ok(await u.has('[data-k="tm-pause"]') && /^\d+:\d\d$/.test((await u.texts('[data-timer]'))[0]), 'cuenta atrás: en marcha');
+  await u.k('tm-pause'); await wait(300);
+  ok((await u.texts('[data-k="tm-start"]'))[0] === 'Seguir', 'cuenta atrás: pausada');
+  await u.k('tm-reset'); await wait(300);
+  ok((await u.texts('[data-k="tm-start"]'))[0] === 'Empezar', 'cuenta atrás: reiniciada');
   const projKeys = await p.apiKeys('proyeccion');
   proj.close(); await wait(400);
 
@@ -109,9 +149,26 @@ T.run(async () => {
   await addPlayers([['Ana Uno', '1500'], ['Bea Dos', '1400'], ['Carla Tres', '1300'], ['Dani Cuatro', '1200']]);
   await u.k('act-gen');
   ok(await until(async () => (await u.count('.mesa')) >= 2), 'eliminatoria: ronda 1 generada');
+  await noToasts();
+  await u.k('mesa-1-1'); await u.key('x'); await wait(200);
+  ok((await u.texts('.toast')).some((x) => x.includes('cada mesa necesita un ganador')), 'eliminatoria: sin tablas');
   await results(1, ['1', '1']);
   await u.k('tab-cuadro');
   ok(await u.has('.bracket'), 'cuadro visible');
+
+  // ---- Liga de 3 y doble eliminatoria de 4 ----
+  await wizard('Liga de prueba', 'liga');
+  await addPlayers([['Eva Uno', '1500'], ['Fran Dos', '1400'], ['Gema Tres', '1300']]);
+  await u.k('act-gen');
+  ok(await until(async () => (await u.count('.mesa')) >= 2), 'liga: ronda 1 generada (con descanso)');
+  ok(!(await u.has('[data-k="tab-cuadro"]')) && !(await u.has('[data-k="np-name"]')), 'liga: sin Cuadro y sin altas tras empezar');
+  await wizard('Doble de prueba', 'doble-ko');
+  await addPlayers([['Ana Uno', '1500'], ['Bea Dos', '1400'], ['Carla Tres', '1300'], ['Dani Cuatro', '1200']]);
+  await u.k('act-gen');
+  ok(await until(async () => (await u.count('.mesa')) >= 2), 'doble eliminatoria: ronda 1 generada');
+  await results(1, ['1', '1']);
+  await u.k('tab-cuadro');
+  ok(await u.has('.bracket') && (await u.texts('.panel h2')).includes('Cuadro de ganadores'), 'doble eliminatoria: cuadro de ganadores');
 
   T.snapshot({ 'window.torneos': await u.apiKeys('torneos'), 'window.proyeccion': projKeys, 'window.TorneosLogic': await u.apiKeys('TorneosLogic') });
 });

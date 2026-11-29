@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, dialog, session, shell } = require('electron');
+const { app, dialog, shell } = require('electron');
+const { reuse, createWindow, lockPartition, once, owns, guardedHandle } = require('../../shared/tool-window');
 const fs = require('fs/promises');
 const path = require('path');
 const L = require('./logic');
@@ -10,7 +11,6 @@ const crmStudents = require('../../shared/crm-students');
 
 // Sesión propia en memoria para Torneos, su proyección y sus PDF: se bloquea toda petición que no sea a archivos locales.
 const PARTITION = 'torneos';
-const ICON = path.join(__dirname, '..', '..', '..', 'build', 'icon.png');
 let win = null;
 let proj = null;
 let store = null;
@@ -35,20 +35,11 @@ function pushProjection() {
 
 // Los canales IPC son del proceso, no de la ventana: se registran una sola vez.
 // Solo responden a la ventana de Torneos (y la proyección solo a su canal de lectura). Errores como { ok: false, error, code? }.
-let ipcReady = false;
-function setupIpc() {
-  if (ipcReady) return;
-  ipcReady = true;
+const setupIpc = once(() => {
   store = createStore(path.join(app.getPath('userData'), 'torneos'), { engine: E });
-  const ses = session.fromPartition(PARTITION);
-  ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|data|devtools):/i.test(d.url) }));
-  ses.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'fullscreen')); // solo pantalla completa en la proyección
+  lockPartition(PARTITION, (perm) => perm === 'fullscreen'); // solo pantalla completa en la proyección
 
-  const handle = (ch, fn, allowProjection) => ipcMain.handle(ch, async (e, ...args) => {
-    const okSender = (win && !win.isDestroyed() && e.sender === win.webContents) || (allowProjection && proj && !proj.isDestroyed() && e.sender === proj.webContents);
-    if (!okSender) return { ok: false, error: 'Ventana no autorizada.' };
-    try { return await fn(...args); } catch (err) { return { ok: false, error: err.message, code: err.code }; }
-  });
+  const handle = guardedHandle((sender, allowProjection) => owns(win, sender) || Boolean(allowProjection && owns(proj, sender)), { withCode: true });
   const today = () => L.todayISO();
   const changed = (r) => { pushProjection(); return r; };
 
@@ -132,18 +123,14 @@ function setupIpc() {
     return { ok: true, projection: projState() };
   });
   handle('torneos:projection:get', () => projPayload(), true);
-}
+});
 
 function openProjection() {
   if (proj && !proj.isDestroyed()) { proj.show(); return; }
-  proj = new BrowserWindow({
-    width: 1280, height: 760, minWidth: 640, minHeight: 400, backgroundColor: '#0a0a0b', title: 'Chedex · Proyección del torneo', icon: ICON, autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'projection', 'preload.js'), partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false },
+  proj = createWindow(__dirname, {
+    width: 1280, height: 760, minWidth: 640, minHeight: 400, title: 'Chedex · Proyección del torneo', partition: PARTITION,
+    preload: path.join('projection', 'preload.js'), html: path.join('projection', 'index.html'),
   });
-  proj.setMenuBarVisibility(false);
-  proj.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  proj.webContents.on('will-navigate', (e) => e.preventDefault());
-  proj.loadFile(path.join(__dirname, 'projection', 'index.html'));
   proj.on('closed', () => {
     proj = null;
     if (win && !win.isDestroyed()) win.webContents.send('torneos:projection:closed');
@@ -151,17 +138,9 @@ function openProjection() {
 }
 
 function open() {
-  if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
+  if (reuse(win)) return;
   setupIpc();
-  win = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 900, minHeight: 600,
-    backgroundColor: '#0a0a0b', title: 'Chedex · Torneos', icon: ICON, autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false },
-  });
-  win.setMenuBarVisibility(false);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win = createWindow(__dirname, { width: 1280, height: 860, minWidth: 900, minHeight: 600, title: 'Chedex · Torneos', partition: PARTITION });
   win.on('closed', () => {
     win = null;
     if (proj && !proj.isDestroyed()) proj.close(); // sin el panel la proyección ya no se actualizaría

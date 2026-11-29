@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, dialog, session, shell } = require('electron');
+const { app, dialog, shell } = require('electron');
+const { reuse, createWindow, lockPartition, once, owns, guardedHandle } = require('../../shared/tool-window');
 const fs = require('fs/promises');
 const path = require('path');
 const L = require('./logic');
@@ -11,7 +12,6 @@ const crmStudents = require('../../shared/crm-students');
 // Sesión propia para la ventana y sus PDF: se bloquea toda petición que no sea a archivos locales.
 // La red (descarga de la base) va solo por el proceso principal.
 const PARTITION = 'ejercicios';
-const ICON = path.join(__dirname, '..', '..', '..', 'build', 'icon.png');
 const BASE = 'https://github.com/Andres-L1/chedex-puzzles/releases/latest/download/';
 const HEADERS = { 'User-Agent': 'chedex.app (Launcher)' };
 let win = null;
@@ -118,19 +118,11 @@ function preview(o) {
   };
 }
 
-let ipcReady = false;
-function setupIpc() {
-  if (ipcReady) return;
-  ipcReady = true;
+const setupIpc = once(() => {
   dir = path.join(app.getPath('userData'), 'ejercicios');
-  const ses = session.fromPartition(PARTITION);
-  ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|data|devtools):/i.test(d.url) }));
-  ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  lockPartition(PARTITION);
 
-  const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...args) => {
-    if (!win || win.isDestroyed() || e.sender !== win.webContents) return { ok: false, error: 'Ventana no autorizada.' };
-    try { return await fn(...args); } catch (err) { return { ok: false, error: err.message, code: err.code }; }
-  });
+  const handle = guardedHandle((sender) => owns(win, sender), { withCode: true });
 
   handle('ejercicios:state', () => state());
   handle('ejercicios:download', () => download());
@@ -160,20 +152,12 @@ function setupIpc() {
     if (o && o.open === true) shell.openPath(filePath);
     return { ...state(), file: filePath };
   });
-}
+});
 
 function open() {
-  if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
+  if (reuse(win)) return;
   setupIpc();
-  win = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 900, minHeight: 600,
-    backgroundColor: '#0a0a0b', title: 'Chedex · Ejercicios', icon: ICON, autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false },
-  });
-  win.setMenuBarVisibility(false);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win = createWindow(__dirname, { width: 1280, height: 860, minWidth: 900, minHeight: 600, title: 'Chedex · Ejercicios', partition: PARTITION });
   win.webContents.once('did-finish-load', () => { if (!S.downloading) check(); });
   win.on('closed', () => { win = null; puzzles = null; sheet = null; if (S.downloading) S.downloading.ctrl.abort(); });
 }

@@ -1,5 +1,5 @@
-const { BrowserWindow, globalShortcut, Notification, ipcMain } = require('electron');
-const path = require('path');
+const { globalShortcut, Notification, ipcMain } = require('electron');
+const { reuse, createWindow, once } = require('../../shared/tool-window');
 
 const SHORTCUT = 'CommandOrControl+Shift+T';
 let win = null;
@@ -10,11 +10,7 @@ function applyOnTop(value) {
   win.webContents.send('on-top-changed', value);
 }
 
-// Los canales IPC son del proceso, no de la ventana: se registran una sola vez.
-let ipcReady = false;
-function setupIpc() {
-  if (ipcReady) return;
-  ipcReady = true;
+const setupIpc = once(() => {
   ipcMain.on('teleprompter:script-ready', () => {
     if (!Notification.isSupported()) return;
     new Notification({
@@ -27,21 +23,13 @@ function setupIpc() {
     const n = Number(v); // 0 es válido (se queda en el mínimo 0.3); solo lo no numérico vuelve a 1
     if (win) win.setOpacity(Number.isFinite(n) ? Math.min(1, Math.max(0.3, n)) : 1);
   });
-}
+});
 
 function open() {
-  if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
+  if (reuse(win)) return;
   setupIpc();
 
-  win = new BrowserWindow({
-    width: 960, height: 680, minWidth: 520, minHeight: 420,
-    backgroundColor: '#0a0a0b', title: 'Chedex · Teleprompter', icon: path.join(__dirname, '..', '..', '..', 'build', 'icon.png'), autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false },
-  });
-  win.setMenuBarVisibility(false);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win = createWindow(__dirname, { width: 960, height: 680, minWidth: 520, minHeight: 420, title: 'Chedex · Teleprompter' });
   win.webContents.on('did-finish-load', () => applyOnTop(true));
 
   // El atajo global solo existe mientras el teleprompter está abierto.

@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, dialog, session, shell, Notification } = require('electron');
+const { app, dialog, shell, Notification } = require('electron');
+const { ICON, reuse, createWindow, lockPartition, once, owns, guardedHandle } = require('../../shared/tool-window');
 const fs = require('fs/promises');
 const path = require('path');
 const L = require('./logic');
@@ -20,19 +21,11 @@ function state(extra) {
 
 // Los canales IPC son del proceso, no de la ventana: se registran una sola vez.
 // Solo responden a la ventana del CRM; los errores llegan como { ok: false, error } (sin datos a los logs).
-let ipcReady = false;
-function setupIpc() {
-  if (ipcReady) return;
-  ipcReady = true;
+const setupIpc = once(() => {
   store = createStore(path.join(app.getPath('userData'), 'crm'));
-  const ses = session.fromPartition(PARTITION);
-  ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|data|devtools):/i.test(d.url) }));
-  ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
+  lockPartition(PARTITION);
 
-  const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...args) => {
-    if (!win || win.isDestroyed() || e.sender !== win.webContents) return { ok: false, error: 'Ventana no autorizada.' };
-    try { return await fn(...args); } catch (err) { return { ok: false, error: err.message }; }
-  });
+  const handle = guardedHandle((sender) => owns(win, sender));
   const today = () => L.todayISO();
 
   handle('crm:data:get', () => state());
@@ -98,7 +91,7 @@ function setupIpc() {
     try { await fs.writeFile(filePath, text, 'utf8'); } catch { throw new Error('No se pudo guardar el calendario en esa ubicación. Elige otra.'); }
     return { ok: true, file: filePath, count };
   });
-}
+});
 
 // ---------- Avisos del sistema (solo mientras la ventana del CRM está abierta) ----------
 // Resumen de las clases de hoy la primera vez que se abre el CRM cada día y un aviso N minutos antes de cada clase
@@ -108,7 +101,7 @@ let summaryDay = '';
 const sent = new Set();
 function toast(title, body) {
   if (!Notification.isSupported()) return;
-  const n = new Notification({ title, body, icon: path.join(__dirname, '..', '..', '..', 'build', 'icon.png') });
+  const n = new Notification({ title, body, icon: ICON });
   n.on('click', () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
   n.show();
 }
@@ -133,18 +126,10 @@ function startNotices() {
 function stopNotices() { clearInterval(ticker); ticker = null; }
 
 function open() {
-  if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
+  if (reuse(win)) return;
   setupIpc();
 
-  win = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 980, minHeight: 640,
-    backgroundColor: '#0a0a0b', title: 'Chedex · CRM', icon: path.join(__dirname, '..', '..', '..', 'build', 'icon.png'), autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false },
-  });
-  win.setMenuBarVisibility(false);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win = createWindow(__dirname, { width: 1280, height: 860, minWidth: 980, minHeight: 640, title: 'Chedex · CRM', partition: PARTITION });
   win.webContents.once('did-finish-load', startNotices);
   win.on('closed', () => { win = null; stopNotices(); });
 }
