@@ -3,6 +3,7 @@
 // Todo texto del usuario pasa por esc().
 const L = require('./logic');
 const { esc, CSS: BASE_CSS } = require('../../shared/pdf'); // estilos A4 base de Chedex
+const U = require('../../shared/util');
 const CSS = BASE_CSS + `
 .res { font-weight: 800; text-align: center; white-space: nowrap; }
 .board { width: 54px; text-align: center; font-weight: 800; color: #c45a14; }
@@ -30,7 +31,7 @@ const RES = { '1-0': '1 – 0', '0-1': '0 – 1', '1/2-1/2': '½ – ½', '+--':
 const fmtDate = (iso) => (L.isDate(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
 const num = (x) => (x == null ? '—' : String(Math.round(x * 100) / 100).replace('.', ','));
 const pts = (x) => String(x).replace('.5', '½').replace(/^0½/, '½');
-const slug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'torneo';
+const slug = (s) => U.slug(s, 'torneo');
 const paceText = (t) => `${L.PACES[t.pace.preset].label} · ${t.pace.minutes} min + ${t.pace.increment} s`;
 const whenText = (t) => [t.when.date ? fmtDate(t.when.date) : '', t.when.time].filter(Boolean).join(' · ') || 'Fecha por confirmar';
 const whereText = (t) => (t.when.mode === 'online' ? ['En línea', t.when.platform].filter(Boolean).join(' · ') : t.when.place || 'Lugar por confirmar');

@@ -1,5 +1,5 @@
 (function (root) {
-  const ROLES = ['Portada que crea ganas', 'Slide 2 que las paga', 'Cada slide abre la siguiente', 'Un giro', 'Un final que pide'];
+  const SLIDE_ROLES = ['Portada que crea ganas', 'Slide 2 que las paga', 'Cada slide abre la siguiente', 'Un giro', 'Un final que pide'];
   const HINTS = [
     'Promete algo que quieran ver.',
     'Cumple la promesa de la portada.',
@@ -217,7 +217,7 @@
 
   // ---- número de diapositivas (1.4.2): el rol depende de la posición ----
   const MIN_SLIDES = 1, MAX_SLIDES = 8;
-  const roleOf = (i) => ROLES[i] || `Diapositiva ${i + 1}`;
+  const roleOf = (i) => SLIDE_ROLES[i] || `Diapositiva ${i + 1}`;
   const hintOf = (i) => HINTS[i] || 'Una idea por diapositiva.';
   // Vacía = se puede quitar sin preguntar.
   const isBlank = (s) => !s.text.trim() && !s.accent.trim() && !s.positionText.trim() && !s.photo &&
@@ -227,7 +227,7 @@
 
   const isImageFile = (name, type) => /^image\/(png|jpeg|webp)$/.test(String(type || ''));
 
-  const api = { ROLES, HINTS, COLORS, fitText, coverRect, fileName, isImageFile, handlesOf, hitTest, dragBox,
+  const api = { SLIDE_ROLES, HINTS, COLORS, fitText, coverRect, fileName, isImageFile, handlesOf, hitTest, dragBox,
     bounds, angleAt, snapAngle, snapDrag, history, record, undo, redo, MIN_SLIDES, MAX_SLIDES, roleOf, hintOf, isBlank };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CarouselLogic = api;

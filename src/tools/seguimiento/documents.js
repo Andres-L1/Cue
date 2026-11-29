@@ -3,6 +3,7 @@
 const S = require('./lichess');
 const { chartSvg } = require('./renderer/chart');
 const { esc, CSS: BASE_CSS } = require('../../shared/pdf');
+const U = require('../../shared/util');
 
 const CSS = BASE_CSS + `
 .lead { margin: 16px 0 0; font-size: 11pt; }
@@ -16,7 +17,7 @@ const CSS = BASE_CSS + `
 const RANGES = { 90: 'los últimos 3 meses', 182: 'los últimos 6 meses', 365: 'el último año', 0: 'todo el historial' };
 const fmtDate = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const signed = (n) => (n == null ? '<span class="off">sin datos</span>' : n > 0 ? `<span class="up">+${n}</span>` : n < 0 ? `<span class="down">−${-n}</span>` : '0');
-const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'alumno';
+const slug = (s) => U.slug(String(s), 'alumno');
 
 // person = { name, lichess, cache: { fetchedAt, history, user } }; o = { perf, range (días, 0 = todo), note, today }
 function reportHtml(person, o) {

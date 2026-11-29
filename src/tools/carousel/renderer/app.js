@@ -18,7 +18,7 @@
     position: '', positionText: '', positionError: '', photo: null, photoName: '', layout: autoLayout(),
     history: L.history(), timer: 0,
   });
-  const slides = L.ROLES.map(newSlide);
+  const slides = L.SLIDE_ROLES.map(newSlide);
   let active = 0, ready = false;
   let boxes = {}, selected = null, drag = null; // rects de la diapositiva activa, elemento elegido, arrastre en curso
   function autoLayout() { return { text: null, accent: null, photo: null, board: null }; }
@@ -184,7 +184,7 @@
     slides.forEach((_, i) => {
       const tab = document.createElement('button');
       tab.type = 'button'; tab.className = 'tab'; tab.setAttribute('role', 'tab');
-      tab.innerHTML = `<b>${i + 1}</b>`; tab.append(L.ROLES[i] || 'Extra'); // «Diapositiva N» no cabe con 8 pestañas
+      tab.innerHTML = `<b>${i + 1}</b>`; tab.append(L.SLIDE_ROLES[i] || 'Extra'); // «Diapositiva N» no cabe con 8 pestañas
       tab.title = L.roleOf(i);
       tab.addEventListener('click', () => select(i));
       $('tabs').append(tab); tabs.push(tab);

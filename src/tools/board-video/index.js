@@ -1,7 +1,7 @@
 const { BrowserWindow, ipcMain, dialog } = require('electron');
 const fs = require('fs/promises');
 const path = require('path');
-const { parsePgn, fetchLichessPgn, fetchStudyPgn } = require('./pgn');
+const { parsePgn, fetchLichessPgn, fetchStudyPgn } = require('../../shared/pgn');
 const { gameIdFromLink, studyFromLink } = require('./renderer/logic');
 
 let win = null;

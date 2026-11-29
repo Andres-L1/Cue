@@ -1,24 +1,15 @@
 // Registro de herramientas del launcher.
-// Para añadir una: crea src/tools/<id>/ con manifest.js (con `roles`) e index.js ({ open }) y regístrala aquí.
-const tools = [
-  { manifest: require('./teleprompter/manifest'), open: require('./teleprompter').open },
-  { manifest: require('./board-video/manifest'), open: require('./board-video').open },
-  { manifest: require('./carousel/manifest'), open: require('./carousel').open },
-  { manifest: require('./crm/manifest'), open: require('./crm').open },
-  { manifest: require('./torneos/manifest'), open: require('./torneos').open },
-];
+// Para añadir una: crea src/tools/<id>/ con manifest.js (con `roles`) e index.js ({ open }) y añade su id a IDS (en el orden del launcher).
+const IDS = ['teleprompter', 'board-video', 'carousel', 'crm', 'torneos', 'ejercicios', 'seguimiento'];
 
-// Herramientas nuevas e independientes: si una falla al cargarse se omite (con aviso) y el launcher y las demás siguen igual.
+// Carga tolerante: si una herramienta falla al cargarse se omite (con aviso) y el launcher y las demás siguen igual.
 function load(id, req = require) {
   try { return { manifest: req(`./${id}/manifest`), open: req(`./${id}`).open }; } catch (e) {
     console.warn(`Herramienta «${id}» no disponible: ${e && e.message}`);
     return null;
   }
 }
-for (const id of ['ejercicios', 'seguimiento']) {
-  const t = load(id);
-  if (t) tools.push(t);
-}
+const tools = IDS.map((id) => load(id)).filter(Boolean);
 
 // Solo las del rol dado (etiqueta de visibilidad, no seguridad).
 const forRole = (role) => tools.filter((t) => t.manifest.roles.includes(role));

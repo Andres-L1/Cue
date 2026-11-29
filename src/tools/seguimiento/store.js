@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { validUser, cleanUser } = require('./lichess');
+const { writeAtomic } = require('../../shared/json-store'); // solo la escritura atómica: Seguimiento no hace copias
 
 const empty = () => ({ version: 1, manual: [], lichess: {}, cache: {} });
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
@@ -14,12 +15,6 @@ const isObj = (x) => obj(x) === x;
 const validCache = (c) => isObj(c) && typeof c.username === 'string' && typeof c.fetchedAt === 'string' &&
   isObj(c.history) && Object.values(c.history).every((pts) => Array.isArray(pts) && pts.every((p) => isObj(p) && /^\d{4}-\d{2}-\d{2}$/.test(p.date) && Number.isInteger(p.rating))) &&
   isObj(c.user) && isObj(c.user.perfs) && Object.values(c.user.perfs).every((p) => isObj(p) && Number.isInteger(p.rating) && Number.isInteger(p.games));
-
-// Escribe y fuerza a disco antes de renombrar: un corte de luz no deja el archivo vacío.
-function writeSynced(file, text) {
-  const fd = fs.openSync(file, 'w');
-  try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-}
 
 function sanitize(d) {
   const o = obj(d);
@@ -65,13 +60,10 @@ function createStore(dir, { now = () => new Date(), newId = () => crypto.randomU
   const get = () => data || load();
 
   function save(next) {
-    fs.mkdirSync(dir, { recursive: true });
-    const tmp = `${file}.${process.pid}.tmp`;
+    fs.mkdirSync(dir, { recursive: true }); // fuera del try, como antes: este fallo no se traduce
     try {
-      writeSynced(tmp, JSON.stringify(next));
-      fs.renameSync(tmp, file);
+      writeAtomic(file, JSON.stringify(next)); // fsync + renombrar; borra el temporal si falla
     } catch {
-      try { fs.unlinkSync(tmp); } catch { /* ya no existe */ }
       throw new Error('No se pudo guardar Seguimiento. Comprueba el espacio libre y los permisos de la carpeta.');
     }
     data = next; // solo si el disco lo tiene

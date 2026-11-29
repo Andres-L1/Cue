@@ -4,6 +4,7 @@ const L = require('./logic');
 const { finalFen } = require('../carousel/position');
 
 const { esc, CSS: BASE_CSS } = require('../../shared/pdf');
+const U = require('../../shared/util');
 const MAX_POSITIONS = 12;
 const CSS = BASE_CSS + `
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 18px; margin-top: 16px; }
@@ -32,7 +33,7 @@ const CSS = BASE_CSS + `
 
 const fmtDate = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const plural = (n, one, many) => `${n} ${Math.abs(n) === 1 ? one : many}`;
-const slug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+const slug = (s) => U.slug(s);
 
 function page(title, meta, body) {
   return `<head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>

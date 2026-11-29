@@ -1,0 +1,117 @@
+// Arnés de interfaz de Torneos. Uso: node_modules\.bin\electron test/ui/torneos.ui.js [--update]
+const T = require('./lib.js').setup('torneos');
+const path = require('path'), fs = require('fs');
+const { BrowserWindow } = require('electron');
+
+// CRM de ejemplo en el userData temporal (para «Añadir alumnos del CRM»).
+fs.mkdirSync(path.join(T.userData, 'crm'));
+fs.writeFileSync(path.join(T.userData, 'crm', 'crm.json'), JSON.stringify({ version: 1, students: [
+  { id: 'a', name: 'Irene Gómez', level: '1200' }, { id: 'b', name: 'Pablo Núñez', level: 'Principiante' }] }));
+
+T.run(async () => {
+  const { ok, wait, until, H } = T;
+  const win = await T.openTool('src/tools/torneos/index.js');
+  const u = T.ui(win);
+  const title = async () => (await u.texts('#viewTitle'))[0];
+  const results = async (n, picks) => { await u.k(`mesa-${n}-1`); for (const p of picks) await u.key(p); };
+
+  ok(await u.js(`typeof window.require === 'undefined' && typeof window.TorneosLogic === 'object'`), 'sin require en la página y TorneosLogic cargado');
+  ok(await u.has('[data-k="nav-inicio"]') && await u.has('[data-k="nav-asistente"]'), 'inicio: navegación');
+
+  // Asistente: los 4 pasos.
+  const wizard = async (name, format) => {
+    await u.k('nav-asistente');
+    ok(await u.has('[data-k="wz-s0"]') && await u.has('[data-k="wz-name"]'), `asistente «${name}» paso 1: nombre`);
+    await u.k('wz-name'); await u.type(name);
+    await u.k('wz-next');
+    ok(await u.has('[data-k="wz-date"]') && await u.has('[data-k="wz-place"]'), 'paso 2: cuándo y dónde');
+    await u.setVal('[data-k="wz-date"]', '2026-12-20'); await u.setVal('[data-k="wz-time"]', '17:30'); await u.setVal('[data-k="wz-place"]', 'Club de prueba');
+    await u.k('wz-next');
+    ok(await u.has('[data-k="format-suizo"]') && await u.has('[data-k="pace-blitz"]'), 'paso 3: formato y ritmo');
+    await u.k('format-' + format); await u.k('pace-blitz');
+    await u.k('wz-next');
+    ok((await u.texts('[data-k="wz-step-title"]'))[0].startsWith('4.'), 'paso 4: duración');
+    if (format === 'suizo') await u.setVal('[data-k="wz-rounds"]', '3');
+    ok((await u.texts('.poster-title'))[0] === name, 'cartel en vivo con el nombre');
+    await u.k('wz-next');
+    ok(await until(async () => (await title()) === name), 'torneo creado: ' + await title());
+  };
+  const addPlayers = async (people) => {
+    for (const [n, r] of people) { await u.k('np-name'); await u.type(n); if (r) { await u.k('np-rating'); await u.type(r); } await u.key('Return'); await wait(200); }
+  };
+
+  // ---- Suizo de 6 jugadores, 3 rondas ----
+  await wizard('Abierto de prueba Ñandú', 'suizo');
+  await u.k('tab-jugadores');
+  await addPlayers([['José Pérez', '1850'], ['Lucía Muñoz', '1720'], ['Álvaro Núñez', '1600'], ['Sofía García', '1550'], ['Hugo Ruiz', ''], ['Noemí Sáez', '1450']]);
+  ok(await u.count('.tbl tbody tr') === 6, 'jugadores: 6 en la tabla');
+  await u.k('np-crm'); await wait(500);
+  ok(await u.count('dialog[open].crm-dlg .crm-st') === 2, 'diálogo de alumnos del CRM con 2 alumnos');
+  await u.key('Escape'); await wait(300);
+  ok(!(await u.dlg()), 'Esc cierra el diálogo del CRM');
+
+  await u.k('act-gen');
+  ok(await until(async () => (await u.count('.mesa')) >= 3), 'rondas: ronda 1 generada');
+  await results(1, ['1', 'x', '2']);
+  for (const n of [2, 3]) {
+    await u.k('r-next'); await wait(400);
+    ok(await until(async () => (await u.count(`[data-k^="mesa-${n}-"]`)) >= 3), `rondas: ronda ${n} generada`);
+    await results(n, ['1', '2', 'x']);
+  }
+  ok(await u.count('[data-k^="rs-"]') === 3, 'rondas: selector con 3 rondas');
+  await u.k('tab-clasificacion');
+  ok(await u.count('table.standings tbody tr') === 6, 'clasificación: 6 filas');
+  ok(!(await u.has('[data-k="tab-cuadro"]')), 'suizo: sin pestaña Cuadro');
+
+  // Proyección (sin cuenta atrás).
+  await u.k('tab-proyeccion');
+  ok(await u.has('[data-k="pj-open"]'), 'proyección: botón abrir');
+  await u.k('pj-open');
+  let proj;
+  ok(await until(() => (proj = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('projection'))) && !proj.webContents.isLoading()), 'ventana de proyección abierta');
+  await wait(800);
+  const p = T.ui(proj);
+  await u.k('pm-ronda'); await wait(500);
+  ok(await until(async () => (await p.texts('#name'))[0] === 'Abierto de prueba Ñandú' && (await p.count('#stage *')) > 3), 'proyección: nombre y ronda en pantalla');
+  await u.k('pm-clasificacion'); await u.k('pt-claro'); await wait(500);
+  await u.k('pt-oscuro');
+  const projKeys = await p.apiKeys('proyeccion');
+  proj.close(); await wait(400);
+
+  // Exportar: PDF, CSV y copia.
+  await u.k('tab-exportar');
+  await u.js(`(() => { const e = document.querySelector('[data-k="x-open"]'); if (e.checked) e.click(); })()`);
+  for (const [dk, file] of [['x-cartel', 'cartel.pdf'], ['x-mesas', 'mesas.pdf'], ['x-clas', 'clasificacion.pdf'], ['x-acta', 'acta.pdf']]) {
+    H.nextSave = path.join(T.out, file); await u.k(dk);
+    await until(() => fs.existsSync(H.nextSave) && fs.statSync(H.nextSave).size > 1000, 15000);
+    ok(fs.existsSync(H.nextSave) && fs.readFileSync(H.nextSave).slice(0, 4).toString() === '%PDF', `exportar: ${file}`);
+  }
+  H.nextSave = path.join(T.out, 'clas.csv'); await u.k('x-csv'); await until(() => fs.existsSync(H.nextSave));
+  ok(fs.existsSync(H.nextSave) && fs.readFileSync(H.nextSave, 'utf8').includes('José Pérez'), 'exportar: CSV');
+  H.nextSave = path.join(T.out, 'copia.json'); await u.k('bk-exp'); await until(() => fs.existsSync(H.nextSave));
+  ok(fs.existsSync(H.nextSave), 'copias: exportar copia');
+  H.nextSave = null;
+  await u.js(`document.querySelectorAll('.toast').forEach((e) => e.remove())`); // los avisos pueden tapar el botón del diálogo
+  await u.k('act-close'); await u.clickText('dialog[open] button', 'Cerrar torneo'); await wait(500);
+  ok(await u.has('[data-k="act-reopen"]'), 'torneo cerrado (botón Reabrir)');
+
+  // Inicio: tarjeta y copias; importar la copia exportada.
+  await u.k('nav-inicio'); await wait(300);
+  ok(await u.count('.tcard') === 1, 'inicio: 1 tarjeta de torneo');
+  ok(await u.count('[data-k^="bk-previa"], [data-k^="bk-diaria"], [data-k^="bkd-"]') > 0, 'inicio: lista de copias');
+  H.nextOpen = path.join(T.out, 'copia.json');
+  await u.k('bk-imp'); await u.clickText('dialog[open] button', 'Elegir archivo'); await wait(800);
+  ok(await u.count('.tcard') === 1, 'copia importada');
+  H.nextOpen = null;
+
+  // ---- Eliminatoria: pestaña Cuadro ----
+  await wizard('Eliminatoria de prueba', 'eliminatoria');
+  await addPlayers([['Ana Uno', '1500'], ['Bea Dos', '1400'], ['Carla Tres', '1300'], ['Dani Cuatro', '1200']]);
+  await u.k('act-gen');
+  ok(await until(async () => (await u.count('.mesa')) >= 2), 'eliminatoria: ronda 1 generada');
+  await results(1, ['1', '1']);
+  await u.k('tab-cuadro');
+  ok(await u.has('.bracket'), 'cuadro visible');
+
+  T.snapshot({ 'window.torneos': await u.apiKeys('torneos'), 'window.proyeccion': projKeys, 'window.TorneosLogic': await u.apiKeys('TorneosLogic') });
+});

@@ -66,6 +66,7 @@
     const t = h('div', { class: 'toast ' + kind, role: kind === 'error' ? 'alert' : 'status' },
       h('span', { text }),
       h('button', { class: 'x', type: 'button', 'aria-label': 'Cerrar aviso', text: '×', onclick: () => t.remove() }));
+    for (const old of [...box.children]) if (old.classList.contains(kind) && old.firstChild.textContent === text) old.remove(); // mismo aviso repetido: solo uno
     box.append(t);
     while (box.children.length > 4) box.firstChild.remove();
     if (kind !== 'error') setTimeout(() => t.remove(), 4500); // los errores se quedan hasta cerrarlos

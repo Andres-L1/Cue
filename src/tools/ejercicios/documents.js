@@ -2,6 +2,7 @@
 // Piezas: las de board-video (solo se leen). Todo texto del usuario pasa por esc().
 const fs = require('fs'), path = require('path');
 const { esc, CSS: BASE_CSS } = require('../../shared/pdf');
+const U = require('../../shared/util');
 const L = require('./logic');
 
 const PIECES_DIR = path.join(__dirname, '..', 'board-video', 'renderer', 'pieces');
@@ -53,7 +54,7 @@ function prompt(p) {
   return mate ? `${who} · mate en ${mate.slice(6)}` : who;
 }
 const fmtDate = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'ficha';
+const slug = (s) => U.slug(String(s), 'ficha');
 
 const CSS = BASE_CSS + `
 .sub { margin: 10px 2px 0; display: flex; gap: 18px; color: #6b6d73; font-size: 9pt; }

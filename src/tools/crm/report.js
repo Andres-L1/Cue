@@ -2,6 +2,7 @@
 // Todo texto que viene del usuario pasa por esc().
 const L = require('./logic');
 const { esc, CSS, toPdf } = require('../../shared/pdf'); // comunes con Torneos
+const U = require('../../shared/util');
 
 const fmtDate = (iso) => (L.isDate(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
 const period = (from, to) => (from && to ? `Del ${fmtDate(from)} al ${fmtDate(to)}` : from ? `Desde el ${fmtDate(from)}` : to ? `Hasta el ${fmtDate(to)}` : 'Todo el historial');
@@ -86,7 +87,7 @@ function checkOpts(o, data) {
 
 const buildHtml = (data, opts) => (opts.kind === 'gestion' ? gestion(data, opts) : progreso(data, opts));
 
-const slug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'alumno';
+const slug = (s) => U.slug(s, 'alumno');
 function fileName(data, opts) {
   const d = L.todayISO();
   if (opts.kind === 'gestion') return `chedex-informe-gestion-${d}.pdf`;

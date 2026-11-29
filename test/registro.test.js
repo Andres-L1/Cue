@@ -15,4 +15,17 @@ console.warn = (m) => { warned += m; };
 assert.strictEqual(tools.load('ejercicios', () => { throw new Error('roto'); }), null, 'una herramienta rota se omite');
 console.warn = warn;
 assert.ok(/ejercicios/.test(warned) && /roto/.test(warned), 'avisa del motivo');
+
+// Todas se cargan igual: si el CRM falla al cargarse, el registro sigue con las demás y en el mismo orden.
+{
+  const crmManifest = require.resolve('../src/tools/crm/manifest');
+  const indexPath = require.resolve('../src/tools');
+  const saved = require.cache[crmManifest];
+  delete require.cache[indexPath];
+  require.cache[crmManifest] = { id: crmManifest, filename: crmManifest, loaded: true, get exports() { throw new Error('CRM roto'); } };
+  console.warn = () => {};
+  let fresh;
+  try { fresh = require('../src/tools'); } finally { console.warn = warn; require.cache[crmManifest] = saved; delete require.cache[indexPath]; }
+  assert.deepStrictEqual(fresh.list('admin').map((m) => m.id), ['teleprompter', 'board-video', 'carousel', 'torneos', 'ejercicios', 'seguimiento']);
+}
 console.log('registro: OK');

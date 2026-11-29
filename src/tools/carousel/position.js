@@ -1,6 +1,6 @@
 // Validación de la posición de una diapositiva. Solo en el proceso principal.
 const { Chess } = require('chess.js');
-const { parsePgn } = require('../board-video/pgn');
+const { parsePgn } = require('../../shared/pgn');
 
 // FEN o PGN → FEN de la última posición. Lanza un Error en español si no es válido.
 function finalFen(text) {
