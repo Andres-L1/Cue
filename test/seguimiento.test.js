@@ -128,6 +128,22 @@ assert.ok(S.validUser('Lance5500') && S.validUser('a_b-9') && !S.validUser('a') 
   assert.deepStrictEqual(fs.readdirSync(dir), ['seguimiento.json'], 'sin temporales');
   st = createStore(dir);
   assert.strictEqual(st.get().lichess['crm:b'], 'otro_1', 'persistido');
+  assert.ok(st.get().cache['crm:b'], 'la caché válida se conserva al cargar');
+  // Caché con forma inválida: se descarta esa entrada; el resto del archivo sigue igual.
+  const good = st.get().cache['crm:b'];
+  const bad = { username: 'x1', fetchedAt: '2026-11-20T10:00:00.000Z' };
+  fs.writeFileSync(file, JSON.stringify({ ...st.get(), cache: {
+    'crm:b': good,
+    'm:1': { ...bad, history: h },
+    'm:2': { ...bad, history: { blitz: 'roto' }, user: u },
+    'm:3': { ...bad, history: h, user: { perfs: { blitz: { rating: '1500', games: 3 } } } },
+    'm:4': { ...bad, history: [], user: u },
+    'm:5': null,
+  } }));
+  st = createStore(dir);
+  assert.deepStrictEqual(Object.keys(st.get().cache), ['crm:b']);
+  assert.strictEqual(st.get().lichess['crm:b'], 'otro_1');
+  assert.strictEqual(st.warning(), '', 'no se aparta el archivo por una caché rota');
   fs.writeFileSync(file, '{dañado');
   st = createStore(dir, { now: () => new Date(2026, 10, 29, 9, 5, 7) });
   assert.deepStrictEqual(st.get().manual, []);

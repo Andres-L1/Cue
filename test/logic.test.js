@@ -329,4 +329,39 @@ assert.ok(CM.preview.startsWith('<svg') && CM.icon.startsWith('<svg'));
   console.log('refresh OK');
 })();
 
+// Carrera: una comprobación lenta del código viejo no debe pisar ni borrar el código vinculado después.
+// Revocado: «Actualizar acceso» devuelve 'invalid' (no 'error'). Cambio de nombre: avisa a la ventana.
+(async () => {
+  const os = require('os'), fs = require('fs'), path = require('path');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cue-')), 'access.json');
+  const oldCode = 'o'.repeat(36) + 'OLD1', newCode = 'n'.repeat(36) + 'NEW2';
+  const ok = (username) => ({ ok: true, status: 200, json: async () => ({ username, role: 'profesor' }) });
+  const revoked = { ok: false, status: 401, json: async () => ({}) };
+  let pending = null;
+  const replies = {};
+  const events = [];
+  const acc = createAccess({ file, safeStorage: null, send: (s) => events.push(s.username), fetchFn: async (_u, o) => {
+    const t = JSON.parse(o.body).token;
+    if (t === oldCode && pending) return new Promise((res) => { pending.resolve = res; });
+    return replies[t];
+  } });
+  replies[oldCode] = ok('Ana');
+  assert.ok((await acc.link(oldCode)).ok);
+  pending = {};
+  const slow = acc.refresh(); // comprobación del código viejo en vuelo
+  replies[newCode] = ok('Bea');
+  assert.ok((await acc.link(newCode)).ok);
+  pending.resolve(revoked); // llega tarde: el código viejo está revocado
+  assert.strictEqual(await slow, 'valid');
+  assert.deepStrictEqual([acc.status().state, acc.status().username, acc.status().codeHint], ['ok', 'Bea', 'NEW2']);
+  assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).token, newCode, 'no se borra el código nuevo');
+  replies[newCode] = ok('Bea2');
+  assert.strictEqual(await acc.refresh(), 'valid');
+  assert.strictEqual(events[events.length - 1], 'Bea2', 'el cambio de nombre se envía');
+  replies[newCode] = revoked;
+  assert.strictEqual(await acc.refresh(), 'invalid');
+  assert.deepStrictEqual([acc.status().state, acc.status().reason], ['locked', 'revoked']);
+  console.log('access race OK');
+})().catch((e) => { console.error(e); process.exit(1); });
+
 console.log('logic OK');

@@ -28,7 +28,10 @@ module.exports = {
   launch: (id, role) => {
     const t = forRole(role).find((x) => x.manifest.id === id);
     if (!t) return false;
-    t.open();
+    try { t.open(); } catch (e) {
+      console.error(`No se pudo abrir «${id}»:`, e);
+      return { error: `No se ha podido abrir ${t.manifest.name}. Ciérrala y vuelve a intentarlo; si sigue fallando, reinicia el launcher.` };
+    }
     return true;
   },
   load, // solo para pruebas

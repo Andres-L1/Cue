@@ -22,7 +22,8 @@ function createStore(dir, { now = () => new Date() } = {}) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const tmp = `${target}.${process.pid}.tmp`;
     try {
-      fs.writeFileSync(tmp, JSON.stringify(obj, null, 1));
+      const fd = fs.openSync(tmp, 'w'); // fsync antes de renombrar: un corte de luz no deja el archivo vacío
+      try { fs.writeFileSync(fd, JSON.stringify(obj, null, 1)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
       fs.renameSync(tmp, target);
     } catch (e) {
       try { fs.unlinkSync(tmp); } catch { /* ya no existe */ }

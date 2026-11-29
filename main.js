@@ -13,15 +13,29 @@ function createLauncher() {
     backgroundColor: '#0a0a0b', title: 'Chedex Launcher', icon: path.join(__dirname, 'build', 'icon.png'), autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'src', 'launcher', 'preload.js'),
-      contextIsolation: true, nodeIntegration: false,
+      sandbox: true, contextIsolation: true, nodeIntegration: false,
     },
   });
   win.setMenuBarVisibility(false);
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.on('focus', () => access && access.onFocus());
   win.loadFile(path.join(__dirname, 'src', 'launcher', 'index.html'));
 }
 
+// Una sola instancia: si ya hay un launcher abierto, se le pasa el foco y esta se cierra.
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+app.on('second-instance', () => {
+  if (!app.isReady()) return;
+  if (!launcherWin || launcherWin.isDestroyed()) return createLauncher();
+  if (launcherWin.isMinimized()) launcherWin.restore();
+  launcherWin.show();
+  launcherWin.focus();
+});
+
 app.whenReady().then(() => {
+  if (!gotLock) return;
   ipcMain.handle('tools:list', () => tools.list(access.status().role));
   access = createAccess({
     file: path.join(app.getPath('userData'), 'access.json'),

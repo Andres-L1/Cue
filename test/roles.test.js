@@ -17,6 +17,9 @@ assert.deepStrictEqual(ids('alumno'), [], 'rol sin herramientas → lista vacía
 assert.strictEqual(tools.launch('crm', 'cliente'), false, 'el cliente no abre el CRM');
 assert.strictEqual(tools.launch('carousel', 'profesor'), false, 'el profesor no abre el Carrusel');
 assert.strictEqual(tools.launch('nada', 'admin'), false);
+// Sin Electron, open() falla: launch devuelve un error legible en vez de lanzar.
+const fail = tools.launch('teleprompter', 'cliente');
+assert.ok(fail && /No se ha podido abrir Teleprompter/.test(fail.error), JSON.stringify(fail));
 for (const m of tools.list('admin')) assert.ok(Array.isArray(m.roles) && m.roles.length, m.id);
 
 (async () => {

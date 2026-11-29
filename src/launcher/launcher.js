@@ -14,6 +14,7 @@
     $('profile').hidden = true;
     $('empty').hidden = true;
     $('detail').hidden = false;
+    $('launchError').hidden = true;
     $('dKicker').textContent = `Herramienta ${String(i + 1).padStart(2, '0')}`;
     $('dName').textContent = t.name;
     $('dTagline').textContent = t.tagline;
@@ -43,7 +44,13 @@
     if (locked) $('pCode').focus();
   }
 
-  function launch() { if (!locked && tools[current]) window.launcher.launch(tools[current].id); }
+  async function launch() {
+    if (locked || !tools[current]) return;
+    const err = $('launchError');
+    err.hidden = true;
+    const r = await window.launcher.launch(tools[current].id).catch(() => ({ error: 'No se ha podido abrir la herramienta. Reinicia el launcher e inténtalo de nuevo.' }));
+    if (r && r.error) { err.textContent = r.error; err.hidden = false; }
+  }
 
   function build() {
     current = 0;

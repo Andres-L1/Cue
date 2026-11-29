@@ -48,7 +48,7 @@ function createAccess({ file, safeStorage, send, fetchFn = fetch, now = Date.now
     } catch (e) { console.warn('Access:', e.message); }
   };
   const apply = (next) => {
-    const changed = next.state !== status.state || next.reason !== status.reason || saved.role !== status.role;
+    const changed = next.state !== status.state || next.reason !== status.reason || saved.role !== status.role || saved.username !== status.username;
     status = { ...next, username: saved.username, role: saved.role, codeHint: saved.token.slice(-4) }; // nunca el token completo al renderer
     if (changed && send) send(status);
   };
@@ -56,9 +56,12 @@ function createAccess({ file, safeStorage, send, fetchFn = fetch, now = Date.now
   async function recheck() {
     lastCheck = now();
     if (!saved.token) return apply(decide({ token: '' }, now()));
-    const r = await verifyRemote(saved.token, fetchFn);
+    const token = saved.token;
+    const r = await verifyRemote(token, fetchFn);
+    // Si mientras tanto se vinculó otro código o se desvinculó, esta respuesta ya no vale: no se aplica ni se borra nada.
+    if (saved.token !== token) return status.state === 'ok' ? 'valid' : 'invalid';
     if (r.result === 'valid') { saved.username = r.username; saved.role = r.role; saved.lastOk = now(); persist(); }
-    if (r.result === 'invalid') { saved = { ...EMPTY }; persist(); return apply({ state: 'locked', reason: 'revoked' }); }
+    if (r.result === 'invalid') { saved = { ...EMPTY }; persist(); apply({ state: 'locked', reason: 'revoked' }); return 'invalid'; }
     apply(decide({ token: saved.token, result: r.result, lastOk: saved.lastOk }, now()));
     return r.result;
   }
