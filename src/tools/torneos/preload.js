@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('torneos', {
     import: call('torneos:backup:import'),
     list: call('torneos:backup:list'),
     restore: call('torneos:backup:restore'),
+    delete: call('torneos:backup:delete'),
   },
   pdf: call('torneos:pdf'),
   csv: call('torneos:csv'),

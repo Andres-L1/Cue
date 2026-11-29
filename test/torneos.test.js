@@ -213,6 +213,13 @@ const previa = store.list().find((b) => b.kind === 'previa').name;
 store.restore(previa);
 assert.strictEqual(store.get().tournaments.length, 0);
 assert.throws(() => store.restore('../torneos.json'), /ya no existe/);
+// Borrar una copia automática: solo esa, sin tocar los torneos; nombres raros o inexistentes se rechazan.
+const nCopias = store.list().length;
+store.removeBackup(previa);
+assert.strictEqual(store.list().length, nCopias - 1);
+assert.ok(!store.list().some((b) => b.name === previa));
+assert.throws(() => store.removeBackup(previa), /ya no existe/);
+assert.throws(() => store.removeBackup('../torneos.json'), /ya no existe/);
 fs.writeFileSync(path.join(dir, 'malo.json'), '{"version":1}');
 assert.throws(() => store.importFrom(path.join(dir, 'malo.json')), /faltan los torneos/);
 assert.strictEqual(store.get().tournaments.length, 0, 'importar una copia mala no cambia nada');

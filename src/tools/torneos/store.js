@@ -111,6 +111,10 @@ function createStore(dir, { now = () => new Date(), engine = null } = {}) {
       return replaceFrom(path.join(backups, name));
     },
     list,
+    removeBackup: (name) => {
+      if (!BACKUP_RE.test(String(name)) || !list().some((b) => b.name === name)) throw new Error('Esa copia automática ya no existe.');
+      fs.unlinkSync(path.join(backups, name));
+    },
   };
 }
 

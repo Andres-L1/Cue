@@ -82,6 +82,7 @@ function setupIpc() {
     return changed(state());
   });
   handle('torneos:backup:list', () => ({ ok: true, backups: store.list() }));
+  handle('torneos:backup:delete', (name) => { store.removeBackup(name); return { ok: true }; });
   handle('torneos:backup:restore', (name) => { store.restore(name); return changed(state()); });
 
   handle('torneos:pdf', async (o) => {

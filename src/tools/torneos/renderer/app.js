@@ -88,13 +88,15 @@
   // ---------- Inicio ----------
   function card(t) {
     const v = vw(t), active = t.players.filter((p) => p.active).length;
-    return h('button', { type: 'button', class: 'tcard s-' + t.status.replace(' ', '-'), 'data-k': 'card-' + t.id, onclick: () => go('torneo', { id: t.id, tab: t.rounds.length ? 'rondas' : 'jugadores', round: 0 }) },
-      h('span', { class: 'pill st-' + t.status.replace(' ', '-'), text: STATUS[t.status] }),
-      h('b', { class: 'tname', text: t.name }),
-      h('span', { class: 'tmeta', text: `${whenText(t)} · ${whereText(t)}` }),
-      h('span', { class: 'tfacts' },
-        h('span', { text: T.FORMATS[t.format][0] }), h('span', { text: fmt.count(active, 'jugador', 'jugadores') }), h('span', { text: roundLabel(t) }),
-        v.pending ? h('span', { class: 'warn', text: fmt.count(v.pending, 'resultado pendiente', 'resultados pendientes') }) : null));
+    return h('div', { class: 'tcard-wrap' },
+      h('button', { type: 'button', class: 'tcard s-' + t.status.replace(' ', '-'), 'data-k': 'card-' + t.id, onclick: () => go('torneo', { id: t.id, tab: t.rounds.length ? 'rondas' : 'jugadores', round: 0 }) },
+        h('span', { class: 'pill st-' + t.status.replace(' ', '-'), text: STATUS[t.status] }),
+        h('b', { class: 'tname', text: t.name }),
+        h('span', { class: 'tmeta', text: `${whenText(t)} · ${whereText(t)}` }),
+        h('span', { class: 'tfacts' },
+          h('span', { text: T.FORMATS[t.format][0] }), h('span', { text: fmt.count(active, 'jugador', 'jugadores') }), h('span', { text: roundLabel(t) }),
+          v.pending ? h('span', { class: 'warn', text: fmt.count(v.pending, 'resultado pendiente', 'resultados pendientes') }) : null)),
+      btn('Borrar', () => deleteTournament(t), 'mini-btn ghost danger-text tcard-del', 'del-' + t.id, { 'aria-label': `Borrar el torneo ${t.name}` }));
   }
   function inicio(root, actions) {
     setTitle('Mis torneos', fmt.long(S.today));
@@ -321,6 +323,7 @@
       body,
       h('p', { class: 'form-error', id: 'wzError', role: 'alert' }),
       h('div', { class: 'row end' },
+        wz.editId ? btn('Borrar torneo…', () => deleteTournament(S.data.tournaments.find((x) => x.id === wz.editId)), 'btn small ghost danger-text push-left', 'wz-del') : null,
         wz.step ? btn('Atrás', () => { wz.step--; ui.focus = 'wz-step-title'; render(); }, 'btn small ghost', 'wz-back') : null,
         h('button', { class: 'btn small', type: 'submit', 'data-k': 'wz-next', text: wz.step < 3 ? 'Siguiente' : wz.editId ? 'Guardar cambios' : 'Crear torneo' })));
     f.addEventListener('input', (e) => { e.target.removeAttribute('aria-invalid'); $('wzError').textContent = ''; });
@@ -349,11 +352,17 @@
       tabIndex: ui.tab === k ? 0 : -1, 'data-k': 'tab-' + k, onclick: () => pick(k),
     }, label, k === 'rondas' && vw(t).pending ? h('b', { class: 'count', text: vw(t).pending, 'aria-label': `, ${vw(t).pending} pendientes` }) : null)));
   }
+  async function deleteTournament(t) {
+    if (!(await ask({ title: `¿Borrar «${t.name}»?`, text: 'Se borran sus jugadores, rondas y resultados. Si te equivocas, puedes recuperarlo desde una copia automática.', ok: 'Borrar torneo' }))) return;
+    const r = await save({ op: 'delete', id: t.id }, 'Torneo borrado.');
+    if (r.ok) { wz = null; go('inicio'); }
+  }
   function torneo(root, actions) {
     const t = cur(), v = vw(t), closed = t.status === 'terminado';
     setTitle(t.name, `${STATUS[t.status]} · ${T.FORMATS[t.format][0]} · ${whenText(t)}`);
     actions.append(...[
       btn('Editar datos', () => editWizard(t), 'btn small ghost', 'act-edit'),
+      btn('Borrar', () => deleteTournament(t), 'btn small ghost danger-text', 'act-del'),
       closed ? btn('Reabrir', () => save({ op: 'reopen', id: t.id }, 'Torneo reabierto.'), 'btn small ghost', 'act-reopen')
         : btn('Generar ronda', () => generate(t), 'btn small', 'act-gen', { disabled: t.format === 'suizo' && t.rounds.length >= t.roundsPlan.total ? true : null }),
       !closed && t.rounds.length ? btn('Cerrar torneo', () => closeT(t), 'btn small ghost', 'act-close') : null].filter(Boolean)); // append(null) pintaría «null»
@@ -766,11 +775,7 @@
       backupPanel(),
       h('section', { class: 'panel danger-zone' }, h('h2', { text: 'Borrar torneo' }),
         h('p', { class: 'note-info', text: 'Borra el torneo con sus jugadores y resultados. Antes de borrarlo puedes exportar una copia de seguridad.' }),
-        h('div', { class: 'row' }, btn('Borrar torneo…', async () => {
-          if (!(await ask({ title: `¿Borrar «${t.name}»?`, text: 'Se borran sus jugadores, rondas y resultados. Si te equivocas, puedes recuperarlo desde una copia automática.' }))) return;
-          const r = await save({ op: 'delete', id: t.id }, 'Torneo borrado.');
-          if (r.ok) go('inicio');
-        }, 'btn small danger', 'x-del'))),
+        h('div', { class: 'row' }, btn('Borrar torneo…', () => deleteTournament(t), 'btn small danger', 'x-del'))),
     ];
   }
   function backupPanel() {
@@ -787,7 +792,12 @@
             if (!(await ask({ title: '¿Restablecer esta copia?', text: 'Sustituye todos los torneos actuales por los de la copia. Antes se guarda una copia del estado actual.', ok: 'Restablecer', danger: false }))) return;
             const x = await call(api.backup.restore(b.name), 'Copia restablecida.');
             if (x.ok) load();
-          }, 'mini-btn', 'bk-' + b.name, { 'aria-label': `Restablecer la copia del ${fmt.stamp(b.date)}` }))))))));
+          }, 'mini-btn', 'bk-' + b.name, { 'aria-label': `Restablecer la copia del ${fmt.stamp(b.date)}` }),
+          btn('Borrar', async () => {
+            if (!(await ask({ title: '¿Borrar esta copia?', text: 'Se elimina solo esta copia automática. Tus torneos actuales no cambian.' }))) return;
+            const x = await call(api.backup.delete(b.name), 'Copia borrada.');
+            if (x.ok) load();
+          }, 'mini-btn ghost danger-text', 'bkd-' + b.name, { 'aria-label': `Borrar la copia del ${fmt.stamp(b.date)}` }))))))));
     }
     setTimeout(load);
     return h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', { text: 'Copia de seguridad' }), btn('Actualizar', load, 'mini-btn ghost', 'bk-ref')),
