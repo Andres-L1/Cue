@@ -1,13 +1,14 @@
 // Seguimiento: almacén local (proceso principal, sin Electron para probarlo con node). <dir>/seguimiento.json, escritura atómica.
-// { version: 1, manual: [{ id, name, lichess }], lichess: { 'crm:<id>': usuario }, cache: { <id>: { username, fetchedAt, history, user } } }
+// { version: 1, manual: [{ id, name, lichess }], lichess: { 'crm:<id>': usuario }, cache: { <id>: { username, fetchedAt, history, user } },
+//   goals: { <id>: { perf, target, by, start, setAt } } } (goals es opcional: archivos anteriores → {})
 // Puede contener nombres de menores y no va cifrado (mismo aviso que Torneos). Nunca registra datos en logs.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { validUser, cleanUser } = require('./lichess');
+const { validUser, cleanUser, PERFS, todayISO } = require('./lichess');
 const { writeAtomic } = require('../../shared/json-store'); // solo la escritura atómica: Seguimiento no hace copias
 
-const empty = () => ({ version: 1, manual: [], lichess: {}, cache: {} });
+const empty = () => ({ version: 1, manual: [], lichess: {}, cache: {}, goals: {} });
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
 const isObj = (x) => obj(x) === x;
 // Caché con la forma que guarda setCache (historial ya pasado por parseRatingHistory y perfs por parseUser).
@@ -15,6 +16,11 @@ const isObj = (x) => obj(x) === x;
 const validCache = (c) => isObj(c) && typeof c.username === 'string' && typeof c.fetchedAt === 'string' &&
   isObj(c.history) && Object.values(c.history).every((pts) => Array.isArray(pts) && pts.every((p) => isObj(p) && /^\d{4}-\d{2}-\d{2}$/.test(p.date) && Number.isInteger(p.rating))) &&
   isObj(c.user) && isObj(c.user.perfs) && Object.values(c.user.perfs).every((p) => isObj(p) && Number.isInteger(p.rating) && Number.isInteger(p.games));
+const validDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
+const validPerf = (p) => PERFS.some(([k]) => k === p);
+const validTarget = (t) => Number.isInteger(t) && t >= 100 && t <= 3500;
+const validGoal = (g) => isObj(g) && validPerf(g.perf) && validTarget(g.target) && validDate(g.by) &&
+  (g.start === null || Number.isInteger(g.start)) && validDate(g.setAt);
 
 function sanitize(d) {
   const o = obj(d);
@@ -24,14 +30,16 @@ function sanitize(d) {
     manual: (Array.isArray(o.manual) ? o.manual : []).filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string' && validUser(m.lichess)),
     lichess: Object.fromEntries(Object.entries(obj(o.lichess)).filter(([, v]) => validUser(v))),
     cache: Object.fromEntries(Object.entries(obj(o.cache)).filter(([, c]) => validCache(c))),
+    goals: Object.fromEntries(Object.entries(obj(o.goals)).filter(([, g]) => validGoal(g))),
   };
 }
 
 // Alumnos del CRM (con el usuario puesto aquí si lo hay) + manuales. La caché solo vale si es del usuario actual.
 function listPeople(crm, data) {
   const cacheFor = (id, u) => { const c = data.cache[id]; return c && u && c.username.toLowerCase() === u.toLowerCase() ? c : null; };
-  const fromCrm = crm.map((s) => { const id = 'crm:' + s.id; const lichess = data.lichess[id] || s.lichess; return { id, name: s.name, lichess, source: 'crm', cache: cacheFor(id, lichess) }; });
-  const manual = data.manual.map((m) => ({ ...m, source: 'manual', cache: cacheFor(m.id, m.lichess) }));
+  const goal = (id) => (data.goals && Object.hasOwn(data.goals, id) ? data.goals[id] : null);
+  const fromCrm = crm.map((s) => { const id = 'crm:' + s.id; const lichess = data.lichess[id] || s.lichess; return { id, name: s.name, lichess, source: 'crm', cache: cacheFor(id, lichess), goal: goal(id) }; });
+  const manual = data.manual.map((m) => ({ ...m, source: 'manual', cache: cacheFor(m.id, m.lichess), goal: goal(m.id) }));
   return [...fromCrm, ...manual];
 }
 
@@ -103,7 +111,28 @@ function createStore(dir, { now = () => new Date(), newId = () => crypto.randomU
       if (String(id).startsWith('crm:')) throw new Error('Los alumnos del CRM se dan de baja desde el CRM.');
       const d = get();
       const cache = { ...d.cache }; delete cache[id];
-      save({ ...d, manual: d.manual.filter((m) => m.id !== id), cache });
+      const goals = { ...d.goals }; delete goals[id];
+      save({ ...d, manual: d.manual.filter((m) => m.id !== id), cache, goals });
+    },
+    // Sustituye el objetivo anterior. start lo calcula el proceso principal (ELO actual o null).
+    setGoal(id, { perf, target, by, start } = {}) {
+      const d = get();
+      const sid = String(id);
+      if (!(sid.startsWith('crm:') && sid.length > 4) && !d.manual.some((m) => m.id === sid)) throw new Error('Ese alumno ya no existe.');
+      if (!validPerf(perf)) throw new Error('Elige una modalidad.');
+      const t = Number(target);
+      if (!validTarget(t)) throw new Error('El ELO objetivo debe ser un número entero entre 100 y 3500.');
+      if (!validDate(by)) throw new Error('La fecha límite no es válida (AAAA-MM-DD).');
+      const today = todayISO(now());
+      if (by < today) throw new Error('La fecha límite no puede ser anterior a hoy.');
+      const g = { perf, target: t, by, start: Number.isInteger(start) ? start : null, setAt: today };
+      save({ ...d, goals: { ...d.goals, [sid]: g } });
+      return g;
+    },
+    clearGoal(id) {
+      const d = get();
+      const goals = { ...d.goals }; delete goals[String(id)];
+      save({ ...d, goals });
     },
     setCache(id, entry) {
       const d = get();

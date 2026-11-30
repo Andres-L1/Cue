@@ -56,17 +56,37 @@ const setupIpc = once(() => {
   handle('seguimiento:setLichess', (v) => { store.setLichess(v && v.id, v && v.lichess); return state(); });
   handle('seguimiento:remove', (id) => { store.remove(id); return state(); });
 
+  // v = { id, perf, target, by }; start = ELO actual de esa modalidad en la caché (o null).
+  handle('seguimiento:setGoal', (v) => {
+    const o = v || {};
+    const person = people().find((p) => p.id === o.id);
+    if (!person) throw new Error('Ese alumno ya no existe.');
+    const c = person.cache;
+    const start = c && S.PERFS.some(([k]) => k === o.perf) ? S.summary(c.history[o.perf], c.user.perfs[o.perf], 0, S.todayISO()).current : null;
+    store.setGoal(o.id, { perf: o.perf, target: o.target, by: o.by, start });
+    return state();
+  });
+  handle('seguimiento:clearGoal', (id) => { store.clearGoal(id); return state(); });
+
   // o = { id, perf, range, note }
   handle('seguimiento:pdf', async (o) => {
     const person = people().find((p) => p.id === (o && o.id));
     if (!person) throw new Error('Ese alumno ya no existe.');
-    const doc = docs.build(person, { perf: o.perf, range: o.range, note: o.note, today: S.todayISO() }); // sin datos → error antes del diálogo
+    return savePdf(docs.build(person, { perf: o.perf, range: o.range, note: o.note, today: S.todayISO() })); // sin datos → error antes del diálogo
+  });
+  // o = { perf, range, note }
+  handle('seguimiento:pdfClass', (o) => {
+    const v = o || {};
+    return savePdf(docs.buildClass(people(), { perf: v.perf, range: v.range, note: v.note, today: S.todayISO() })); // nadie con datos → error
+  });
+
+  async function savePdf(doc) {
     const { canceled, filePath } = await dialog.showSaveDialog(win, { title: doc.title, defaultPath: doc.file, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (canceled || !filePath) return { ok: false, canceled: true };
     const pdf = await report.toPdf(doc.html, PARTITION);
     try { await fs.writeFile(filePath, pdf); } catch { throw new Error('No se pudo guardar el PDF en esa ubicación. Elige otra.'); }
     return { ok: true, file: filePath };
-  });
+  }
 });
 
 function open() {

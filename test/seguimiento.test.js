@@ -162,6 +162,104 @@ assert.ok(S.validUser('Lance5500') && S.validUser('a_b-9') && !S.validUser('a') 
   assert.ok(html.includes('2550') && html.includes('+11'), 'tabla con actual y variación');
   assert.throws(() => docs.reportHtml({ name: 'X', lichess: 'x1', cache: null }, { perf: 'blitz', range: 90, today: TODAY }), /Actualiza/);
 
+  // ---- 1.7.0: alertas, media de clase, objetivos ----
+  const P = (date, rating) => ({ date, rating });
+  assert.strictEqual(S.lastActivity({ blitz: [P('2026-10-01', 1500), P('2026-11-01', 1510)], rapid: [P('2026-11-05', 1400)] }), '2026-11-05');
+  assert.strictEqual(S.lastActivity({}), null); assert.strictEqual(S.lastActivity(undefined), null);
+  const cacheOf = (history) => ({ username: 'x1', fetchedAt: '2026-11-28T10:00:00Z', history, user: { perfs: {} } });
+  assert.deepStrictEqual(S.alerts(null, TODAY), []);
+  assert.deepStrictEqual(S.alerts(cacheOf({}), TODAY), [], 'sin historial no hay alertas');
+  assert.deepStrictEqual(S.alerts(cacheOf({ blitz: [P('2026-11-09', 1500)] }), TODAY), [], '20 días: aún no');
+  assert.deepStrictEqual(S.alerts(cacheOf({ blitz: [P('2026-11-08', 1500)] }), TODAY), [{ kind: 'inactive', days: 21 }], '21 días: alerta');
+  assert.deepStrictEqual(S.alerts(cacheOf({ blitz: [P('2026-10-20', 1500), P('2026-11-28', 1461)] }), TODAY), [], '−39: sin alerta');
+  assert.deepStrictEqual(S.alerts(cacheOf({ blitz: [P('2026-10-20', 1500), P('2026-11-28', 1460)] }), TODAY), [{ kind: 'drop', perf: 'blitz', change: -40 }], '−40: alerta');
+  assert.deepStrictEqual(S.alerts(cacheOf({ blitz: [P('2026-10-20', 1500), P('2026-11-01', 1450)], rapid: [P('2026-10-20', 1500), P('2026-11-02', 1420)] }), TODAY),
+    [{ kind: 'drop', perf: 'rapid', change: -80 }, { kind: 'inactive', days: 27 }], 'solo la peor caída, y primero la caída');
+  // Media: B empieza tarde (no cuenta hasta su primer punto); fechas = unión dentro del periodo.
+  const hA = { blitz: [P('2026-08-01', 1000), P('2026-11-10', 1100)] }, hB = { blitz: [P('2026-11-05', 1301)] }, hC = { rapid: [P('2026-11-01', 900)] };
+  assert.deepStrictEqual(S.average([hA, hB, hC], 'blitz', TODAY, 90), [P('2026-11-05', 1151), P('2026-11-10', 1201)]);
+  assert.deepStrictEqual(S.average([hA, hB], 'blitz', TODAY, 0), [P('2026-08-01', 1000), P('2026-11-05', 1151), P('2026-11-10', 1201)]);
+  assert.deepStrictEqual(S.average([hC], 'blitz', TODAY, 90), []); assert.deepStrictEqual(S.average([], 'blitz', TODAY, 90), []);
+  const G = { perf: 'blitz', target: 1600, by: '2026-12-31', start: 1400, setAt: '2026-11-01' };
+  assert.deepStrictEqual(S.goalProgress(G, 1500), { pct: 50, reached: false, left: 100 });
+  assert.deepStrictEqual(S.goalProgress(G, 1300), { pct: 0, reached: false, left: 300 }, 'por debajo del inicio → 0 %');
+  assert.deepStrictEqual(S.goalProgress(G, 1700), { pct: 100, reached: true, left: 0 });
+  assert.deepStrictEqual(S.goalProgress({ ...G, start: null }, 1500), { pct: 0, reached: false, left: 100 });
+  assert.deepStrictEqual(S.goalProgress(G, null), { pct: 0, reached: false, left: 1600 });
+  assert.strictEqual(S.goalStatus(G, 1600, TODAY), 'reached');
+  assert.strictEqual(S.goalStatus(G, 1500, TODAY), 'open');
+  assert.strictEqual(S.goalStatus({ ...G, by: '2026-11-28' }, 1500, TODAY), 'overdue');
+  assert.strictEqual(S.goalStatus({ ...G, by: TODAY }, 1500, TODAY), 'open', 'el mismo día aún no vence');
+
+  // Store: objetivos.
+  const gdir = path.join(tmp, 'goals');
+  let gs = createStore(gdir, { now: () => new Date(2026, 10, 29, 12), newId: () => 'g1' });
+  assert.deepStrictEqual(gs.get().goals, {});
+  gs.addManual({ name: 'Eva', lichess: 'eva_1' });
+  assert.deepStrictEqual(gs.setGoal('m:g1', { perf: 'blitz', target: '1600', by: '2026-12-31', start: 1400 }), { perf: 'blitz', target: 1600, by: '2026-12-31', start: 1400, setAt: TODAY });
+  gs.setGoal('crm:a', { perf: 'rapid', target: 1500, by: TODAY, start: 'x' });
+  assert.strictEqual(gs.get().goals['crm:a'].start, null, 'start no entero → null');
+  assert.throws(() => gs.setGoal('m:nadie', { perf: 'blitz', target: 1600, by: '2026-12-31' }), /ya no existe/);
+  assert.throws(() => gs.setGoal('m:g1', { perf: 'chess960', target: 1600, by: '2026-12-31' }), /modalidad/);
+  assert.throws(() => gs.setGoal('m:g1', { perf: 'blitz', target: 99, by: '2026-12-31' }), /entre 100 y 3500/);
+  assert.throws(() => gs.setGoal('m:g1', { perf: 'blitz', target: 1600.5, by: '2026-12-31' }), /entero/);
+  assert.throws(() => gs.setGoal('m:g1', { perf: 'blitz', target: 1600, by: '2026-02-30' }), /no es válida/);
+  assert.throws(() => gs.setGoal('m:g1', { perf: 'blitz', target: 1600, by: '2026-11-28' }), /anterior a hoy/);
+  gs = createStore(gdir);
+  assert.strictEqual(gs.get().goals['m:g1'].target, 1600, 'ida y vuelta');
+  assert.deepStrictEqual(listPeople([{ id: 'a', name: 'Ana', lichess: '' }], gs.get()).map((p) => p.goal && p.goal.perf), ['rapid', 'blitz']);
+  gs.clearGoal('crm:a');
+  assert.ok(!('crm:a' in gs.get().goals));
+  gs.remove('m:g1');
+  assert.deepStrictEqual(gs.get().goals, {}, 'remove borra su objetivo');
+  const gfile = path.join(gdir, 'seguimiento.json');
+  fs.writeFileSync(gfile, JSON.stringify({ version: 1, manual: [], lichess: {}, cache: {} }));
+  assert.deepStrictEqual(createStore(gdir).get().goals, {}, 'archivo viejo sin goals');
+  assert.deepStrictEqual(listPeople([{ id: 'a', name: 'Ana', lichess: '' }], { manual: [], lichess: {}, cache: {} })[0].goal, null);
+  fs.writeFileSync(gfile, JSON.stringify({ version: 1, manual: [], lichess: {}, cache: {}, goals: { 'crm:a': G, 'crm:b': { ...G, target: 5000 }, 'crm:c': { ...G, by: 'mañana' }, 'crm:d': null } }));
+  gs = createStore(gdir);
+  assert.deepStrictEqual(Object.keys(gs.get().goals), ['crm:a'], 'objetivos corruptos se descartan');
+  assert.strictEqual(gs.warning(), '');
+  fs.writeFileSync(gfile, JSON.stringify({ version: 1, goals: 'roto' }));
+  assert.deepStrictEqual(createStore(gdir).get().goals, {});
+
+  // Informe individual con objetivo, mejor modalidad y días con partidas.
+  const ana = { name: 'Ana', lichess: 'ana_r', cache: { username: 'ana_r', fetchedAt: '2026-11-28T10:00:00Z', history: h, user: u }, goal: { ...G, target: 2600, start: 2500 } };
+  let rh = docs.reportHtml(ana, { perf: 'blitz', range: 90, today: TODAY });
+  assert.ok(rh.includes('Objetivo: llegar a <b>2600</b> en blitz antes del 31/12/2026') && rh.includes('width:50%') && rh.includes('En curso'), 'bloque de objetivo');
+  assert.ok(rh.includes('Mejor modalidad del periodo: <b>Problemas</b> (<span class="up">+86</span>)'), 'mayor subida del periodo');
+  assert.ok(rh.includes('Días con partidas') && rh.includes('Lichess no da el número exacto'));
+  assert.ok(rh.includes(`<td class="num">${S.inRange(h.blitz, 90, TODAY).length}</td>`), 'días con partidas en blitz');
+  rh = docs.reportHtml({ ...ana, goal: null, cache: { ...ana.cache, history: { blitz: [P('2026-11-01', 1500), P('2026-11-20', 1400)] } } }, { perf: 'blitz', range: 90, today: TODAY });
+  assert.ok(!rh.includes('Mejor modalidad') && !rh.includes('<h2>Objetivo'), 'sin subidas ni objetivo → se omiten');
+
+  // Informe de clase.
+  const klass = [
+    { id: 'm:2', name: 'Zoe <script>', cache: cacheOf({ blitz: [P('2026-10-20', 1500), P('2026-10-25', 1440)] }), goal: null },
+    { id: 'm:1', name: 'Ana', cache: { ...ana.cache, user: u }, goal: ana.goal },
+    { id: 'm:3', name: 'Sin <i>datos</i>', cache: null, goal: null },
+  ];
+  const ch = docs.classReportHtml(klass, { perf: 'blitz', range: 90, note: 'Nota <script>', today: TODAY });
+  assert.ok(!ch.includes('<script>') && ch.includes('Zoe &lt;script&gt;') && ch.includes('Nota &lt;script&gt;') && ch.includes('Sin &lt;i&gt;datos&lt;/i&gt;'), 'clase: todo escapado');
+  assert.ok(ch.indexOf('>Ana<') < ch.indexOf('Zoe'), 'ordenado por nombre');
+  assert.ok(ch.includes('Alumnos con datos: <b>2</b> de 3') && ch.includes(`<b>${Math.round((2550 + 1440) / 2)}</b>`), 'resumen con ELO medio');
+  assert.ok(ch.includes('Sin jugar 35 días') && !ch.includes('en 30 días ·') && ch.includes('50 % · 2600 blitz'), 'alertas y objetivo');
+  assert.ok(ch.includes('25/10/2026') && ch.includes('Uso del profesor') && ch.includes('<svg'));
+  assert.ok(docs.classReportHtml([{ name: 'Leo', cache: cacheOf({ blitz: [P('2026-10-20', 1500), P('2026-11-28', 1440)] }) }], { perf: 'blitz', range: 90, today: TODAY }).includes('−60 en 30 días · Blitz'), 'alerta de caída');
+  assert.throws(() => docs.classReportHtml([klass[2]], { perf: 'blitz', range: 90, today: TODAY }), /Ningún alumno tiene datos/);
+  assert.strictEqual(docs.buildClass(klass, { perf: 'blitz', range: 90, today: TODAY }).file, `chedex-informe-clase-${TODAY}.pdf`);
+
+  // Gráfica: compare no cambia nada sin él; con él, trazo discontinuo extra en la misma escala.
+  const strip = (s) => s.replace(/segfill\d+/g, 'segfill');
+  const base = strip(chartSvg(h.blitz, { width: 600, height: 220 }));
+  assert.strictEqual(strip(chartSvg(h.blitz, { width: 600, height: 220, compare: [] })), base);
+  assert.strictEqual(strip(chartSvg(h.blitz, { width: 600, height: 220, compare: [{ points: [] }, null] })), base, 'series vacías se ignoran');
+  const cs = chartSvg(h.blitz, { width: 600, height: 220, compare: [{ points: [P('2026-10-01', 2400)] }, { points: h.rapid, color: '"><script>' }] });
+  assert.strictEqual((cs.match(/stroke-dasharray="6 5"/g) || []).length, 2, 'dos líneas extra');
+  assert.ok(cs.includes('stroke="#7aa2f7"') && !cs.includes('<script>') && !/NaN/.test(cs), 'color por defecto y color no válido descartado');
+  assert.ok(cs.includes('>1 oct 26<') && />24\d0</.test(cs), 'eje X y eje Y sobre todas las series');
+  assert.ok(chartSvg(h.blitz, { theme: 'light', compare: [{ points: h.rapid }] }).includes('stroke="#3b6fd4"'));
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('seguimiento: OK');
 })().catch((e) => { console.error(e); process.exit(1); });

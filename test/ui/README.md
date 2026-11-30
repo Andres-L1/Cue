@@ -1,10 +1,11 @@
-# Arneses de interfaz (CRM y Torneos)
+# Arneses de interfaz (CRM, Torneos y Seguimiento)
 
 Recorren la herramienta real en Electron con un `userData` temporal (datos de ejemplo; nunca los de `%APPDATA%`) y fallan si hay errores de consola, excepciones o faltan elementos clave. No forman parte de `npm test`: se ejecutan a mano desde la raíz del repo.
 
 ```
 node_modules\.bin\electron test/ui/crm.ui.js
 node_modules\.bin\electron test/ui/torneos.ui.js
+node_modules\.bin\electron test/ui/seguimiento.ui.js
 ```
 
 - Salida: una línea `PASS`/`FAIL` por comprobación y `TODO OK` al final; código de salida 0 o 1.

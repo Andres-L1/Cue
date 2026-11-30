@@ -78,6 +78,59 @@
     return { current, max: max == null ? null : Math.max(max, current || 0), change: variation(points, days, today), prov: Boolean(perf && perf.prov), games: perf ? perf.games : 0 };
   }
 
+  // ---- Alertas, media de clase y objetivos ----
+  const INACTIVE_DAYS = 21, DROP_POINTS = 40;
+
+  // Fecha del último punto más reciente de cualquier modalidad, o null.
+  function lastActivity(history) {
+    let last = null;
+    for (const pts of Object.values(history || {})) {
+      const d = Array.isArray(pts) && pts.length ? pts[pts.length - 1].date : null;
+      if (d && (!last || d > last)) last = d;
+    }
+    return last;
+  }
+
+  // [{ kind: 'drop', perf, change }, { kind: 'inactive', days }] (de la caída, solo la peor modalidad).
+  function alerts(cache, today) {
+    const last = cache && lastActivity(cache.history);
+    if (!last) return [];
+    const out = [];
+    let worst = null;
+    for (const [perf, pts] of Object.entries(cache.history)) {
+      if (!KNOWN.has(perf)) continue;
+      const change = variation(pts, 30, today);
+      if (change != null && change <= -DROP_POINTS && (!worst || change < worst.change)) worst = { kind: 'drop', perf, change };
+    }
+    if (worst) out.push(worst);
+    const days = daysBetween(last, today);
+    if (days >= INACTIVE_DAYS) out.push({ kind: 'inactive', days });
+    return out;
+  }
+
+  // Media de clase: para cada fecha del periodo, media del último ELO conocido de cada alumno (los que aún no tienen punto, fuera).
+  function average(histories, perf, today, days) {
+    const series = (Array.isArray(histories) ? histories : []).map((h) => h && KNOWN.has(perf) && h[perf]).filter((s) => Array.isArray(s) && s.length);
+    const dates = [...new Set(series.flatMap((s) => inRange(s, days, today).map((p) => p.date)))].sort();
+    return dates.map((date) => {
+      let sum = 0, n = 0;
+      for (const s of series) {
+        let r = null;
+        for (const p of s) if (p.date <= date) r = p.rating; else break;
+        if (r != null) { sum += r; n++; }
+      }
+      return { date, rating: Math.round(sum / n) };
+    });
+  }
+
+  function goalProgress(goal, current) {
+    if (current == null) return { pct: 0, reached: false, left: goal.target };
+    const start = goal.start == null ? current : goal.start;
+    const pct = Math.round(Math.min(1, Math.max(0, (current - start) / Math.max(1, goal.target - start))) * 100);
+    return { pct, reached: current >= goal.target, left: Math.max(0, goal.target - current) };
+  }
+  const goalStatus = (goal, current, today) => (current != null && current >= goal.target ? 'reached' : goal.by < today ? 'overdue' : 'open');
+
   // Dos peticiones de una en una (perfil y luego historial). Ante 429 espera Retry-After (o un minuto) y reintenta una vez.
   const UA = 'chedex.app (Launcher)';
   const NO_NET = 'Lichess no responde. Comprueba la conexión a internet.';
@@ -106,7 +159,8 @@
     return { username: name, user, history };
   }
 
-  const api = { PERFS, LABEL, validUser, cleanUser, todayISO, daysBetween, parseRatingHistory, parseUser, inRange, variation, summary, fetchLichess };
+  const api = { PERFS, LABEL, validUser, cleanUser, todayISO, daysBetween, parseRatingHistory, parseUser, inRange, variation, summary, fetchLichess,
+    INACTIVE_DAYS, DROP_POINTS, lastActivity, alerts, average, goalProgress, goalStatus };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SeguimientoLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);
