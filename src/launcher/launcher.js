@@ -9,7 +9,7 @@
   function show(i) {
     current = i;
     const t = tools[i];
-    [...nav.children].forEach((b, k) => b.classList.toggle('active', k === i));
+    nav.querySelectorAll('.tool').forEach((b) => b.classList.toggle('active', Number(b.dataset.i) === i));
     $('profileBtn').classList.remove('active');
     $('profile').hidden = true;
     $('empty').hidden = true;
@@ -36,7 +36,7 @@
   }
 
   function showProfile() {
-    [...nav.children].forEach((b) => b.classList.remove('active'));
+    nav.querySelectorAll('.tool').forEach((b) => b.classList.remove('active'));
     $('profileBtn').classList.add('active');
     $('detail').hidden = true;
     $('empty').hidden = true;
@@ -52,19 +52,31 @@
     if (r && r.error) { err.textContent = r.error; err.hidden = false; }
   }
 
+  const GROUPS = [['cliente', 'Contenido'], ['profesor', 'Profesores']];
+  const groupOf = (t) => (t.roles || []).includes('cliente') ? 0 : 1;
+
   function build() {
     current = 0;
-    nav.replaceChildren(...tools.map((t, i) => {
+    const buttons = tools.map((t, i) => {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'tool';
-      b.innerHTML = '<span class="ico"></span><span><b></b><small></small></span>';
+      b.type = 'button'; b.className = 'tool'; b.dataset.i = i;
+      b.innerHTML = '<span class="ico"></span><span class="txt"><b></b><small></small></span>';
       b.querySelector('.ico').innerHTML = t.icon;
       b.querySelector('b').textContent = t.name;
       b.querySelector('small').textContent = t.tagline;
       b.addEventListener('click', () => show(i));
       b.addEventListener('dblclick', launch);
       return b;
-    }));
+    });
+    // Con una sola categoría (cliente o profesor) no hace falta título; el admin ve las dos separadas.
+    const used = new Set(tools.map(groupOf));
+    const nodes = [];
+    GROUPS.forEach(([, label], g) => {
+      if (!used.has(g)) return;
+      if (used.size > 1) { const h = document.createElement('p'); h.className = 'group'; h.textContent = label; nodes.push(h); }
+      tools.forEach((t, i) => { if (groupOf(t) === g) nodes.push(buttons[i]); });
+    });
+    nav.replaceChildren(...nodes);
     if (!$('profile').hidden) return;
     if (tools.length) show(0);
     else { $('detail').hidden = true; $('empty').hidden = false; } // rol sin herramientas
