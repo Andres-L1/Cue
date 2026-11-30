@@ -139,6 +139,24 @@
     return { ...cache, history, user: { ...cache.user, perfs: userPerfs } };
   }
 
+  // Progreso por meses naturales, del más reciente (mes de `today`, partial) al más antiguo. end = ELO a fin de mes
+  // (último punto de ese mes o anterior; null si aún no hay); change = end − end del mes anterior (null si falta alguno);
+  // active = hubo algún punto en el mes (un mes sin partidas repite el ELO y da change 0). Compara 'YYYY-MM', así que
+  // la duración del mes y el cambio de año no importan. `points` ordenado por fecha, como lo guarda parseRatingHistory.
+  function monthly(points, today, months = 12) {
+    const pts = Array.isArray(points) ? points : [];
+    let y = +today.slice(0, 4), m = +today.slice(5, 7);
+    const keys = []; // de antiguo a reciente, con un mes extra al principio para el cambio del más antiguo
+    for (let i = 0; i <= months; i++) { keys.unshift(`${y}-${pad(m)}`); if (--m === 0) { m = 12; y--; } }
+    const ends = keys.map((key) => { let r = null; for (const p of pts) if (p.date.slice(0, 7) <= key) r = p.rating; else break; return r; });
+    const out = [];
+    for (let i = keys.length - 1; i >= 1; i--) {
+      out.push({ month: keys[i], end: ends[i], change: ends[i] == null || ends[i - 1] == null ? null : ends[i] - ends[i - 1],
+        active: pts.some((p) => p.date.slice(0, 7) === keys[i]), partial: i === keys.length - 1 });
+    }
+    return out;
+  }
+
   function goalProgress(goal, current) {
     if (current == null) return { pct: 0, reached: false, left: goal.target };
     const start = goal.start == null ? current : goal.start;
@@ -176,7 +194,7 @@
   }
 
   const api = { PERFS, LABEL, validUser, cleanUser, todayISO, daysBetween, parseRatingHistory, parseUser, inRange, variation, summary, fetchLichess,
-    INACTIVE_DAYS, DROP_POINTS, lastActivity, alerts, average, withGeneral, goalProgress, goalStatus };
+    INACTIVE_DAYS, DROP_POINTS, lastActivity, alerts, average, withGeneral, monthly, goalProgress, goalStatus };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SeguimientoLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

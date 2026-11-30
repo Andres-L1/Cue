@@ -308,6 +308,42 @@ assert.ok(S.validUser('Lance5500') && S.validUser('a_b-9') && !S.validUser('a') 
   const ivClass = docs.classReportHtml([iv], { perf: 'general', range: 0, today: TODAY });
   assert.ok(ivClass.includes('no incluye problemas') && ivClass.includes('<b>1201</b>') && !ivClass.includes('· General<'), 'PDF de clase con General, sin alerta duplicada');
 
+  // ---- Progreso mensual ----
+  const M = (month, end, change, active, partial = false) => ({ month, end, change, active, partial });
+  const mh = [P('2025-11-10', 1500), P('2025-12-31', 1520), P('2026-01-15', 1510), P('2026-03-01', 1560), P('2026-03-20', 1550)];
+  const mhCopy = JSON.stringify(mh);
+  assert.deepStrictEqual(S.monthly(mh, '2026-03-05', 6), [
+    M('2026-03', 1550, 40, true, true), // en curso: último punto (también después de today)
+    M('2026-02', 1510, 0, false), // sin partidas: repite ELO, change 0, active false
+    M('2026-01', 1510, -10, true), // cambio de año
+    M('2025-12', 1520, 20, true), // fin de mes el 31
+    M('2025-11', 1500, null, true), // primer mes: sin ELO del mes anterior
+    M('2025-10', null, null, false), // antes del primer punto
+  ]);
+  assert.strictEqual(JSON.stringify(mh), mhCopy, 'monthly no muta');
+  assert.deepStrictEqual(S.monthly([], '2026-11-30', 3), [M('2026-11', null, null, false, true), M('2026-10', null, null, false), M('2026-09', null, null, false)], 'historial vacío');
+  assert.strictEqual(S.monthly(undefined, TODAY).length, 12, '12 meses por defecto');
+  // today a fin de mes (febrero de 28 días) y punto ese mismo día; enero tiene 31.
+  assert.deepStrictEqual(S.monthly([P('2026-01-31', 1400), P('2026-02-28', 1450)], '2026-02-28', 2), [M('2026-02', 1450, 50, true, true), M('2026-01', 1400, null, true)]);
+  assert.deepStrictEqual(S.monthly([P('2026-12-31', 1400)], '2027-01-01', 2).map((r) => r.month), ['2027-01', '2026-12'], 'cambio de año en today');
+
+  // PDF individual: sección mensual (6 meses con 3 meses de periodo; 12 con todo), antes del comentario.
+  const mp = { name: 'Mía', lichess: 'mia_1', goal: null, cache: { username: 'mia_1', fetchedAt: '2026-11-28T10:00:00Z', history: { blitz: [P('2025-10-05', 1300), P('2026-09-10', 1400), P('2026-11-02', 1380)] }, user: { perfs: {} } } };
+  let mr = docs.reportHtml(mp, { perf: 'blitz', range: 90, note: 'Bien <b>', today: TODAY });
+  assert.ok(mr.includes('<h2>Progreso mensual · Blitz</h2>') && mr.indexOf('Progreso mensual') < mr.indexOf('Comentario del profesor'), 'sección mensual antes del comentario');
+  assert.ok(mr.includes('nov 2026 <span class="tag cur">en curso</span>') && mr.includes('<span class="down">−20</span>') && mr.includes('sin partidas') && mr.includes('Bien &lt;b&gt;'), 'tabla mensual');
+  assert.ok(mr.includes('jun 2026') && !mr.includes('may 2026'), '6 meses con periodo de 3 meses');
+  mr = docs.reportHtml(mp, { perf: 'blitz', range: 0, today: TODAY });
+  assert.ok(mr.includes('dic 2025') && !mr.includes('nov 2025<'), '12 meses con todo el historial');
+  assert.ok(docs.reportHtml(mp, { perf: 'rapid', range: 90, today: TODAY }).includes('Todavía no hay partidas de rápidas.</p>'), 'sin datos mensuales');
+  // PDF de clase: columna «Último mes» = octubre (último completo), no noviembre en curso.
+  const mc = docs.classReportHtml([mp, { name: 'Leo', cache: cacheOf({ blitz: [P('2026-11-02', 1500)] }) }, { name: 'Sol', cache: cacheOf({ blitz: [P('2026-09-01', 1500), P('2026-10-20', 1530), P('2026-11-20', 1400)] }) }], { perf: 'blitz', range: 90, today: TODAY });
+  assert.ok(mc.includes('<th class="num">Último mes</th>'), 'columna Último mes');
+  const rowOf = (name) => mc.slice(mc.indexOf(`<td>${name}</td>`), mc.indexOf('</tr>', mc.indexOf(`<td>${name}</td>`)));
+  assert.ok(rowOf('Sol').includes('<span class="up">+30</span>'), 'Último mes: mes completo (+30 de octubre; noviembre sería −130)');
+  assert.ok(rowOf('Leo').includes('<td class="num">—</td>'), 'Último mes: — sin dato');
+  assert.ok(rowOf('Mía').includes('sin partidas'), 'Último mes: sin partidas');
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('seguimiento: OK');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -34,6 +34,8 @@
   const lastText = (n) => (n == null ? '—' : n <= 0 ? 'hoy' : n === 1 ? 'hace 1 día' : `hace ${n} días`);
   const alertsOf = (p) => S.alerts(p.cache, st.today);
   const alertText = (a) => (a.kind === 'inactive' ? `Sin jugar ${a.days} días` : `−${-a.change} en 30 días · ${S.LABEL[a.perf]}`);
+  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const monthName = (ym) => `${MES[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`;
   const bar = (pct) => h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct }, h('b', { style: `width:${pct}%` }));
   const goalOf = (p) => { const cur = current(p, p.goal.perf); const r = cur ? cur.rating : null; return { cur: r, pr: S.goalProgress(p.goal, r), status: S.goalStatus(p.goal, r, st.today) }; };
 
@@ -269,7 +271,8 @@
         h('div', { class: 'panel chart-panel' }, h('div', { class: 'panel-head' }, h('h2', { text: `${S.LABEL[st.perf]} · ${rangeLabel}` }), h('span', { class: 'sub', text: ageText(c) })),
           svgEl(chartSvg(S.inRange(hist, st.range, st.today), cmp ? { width: 900, height: 320, compare: [{ points: cmp.points, color: CMP }] } : { width: 900, height: 320 }), 'chart'),
           cmp ? h('div', { class: 'legend', 'data-k': 'legend' }, [[MAIN, p.name], [CMP, cmp.name]].map(([c, t]) => h('span', null, h('i', { style: `background:${c}` }), t))) : null,
-          st.perf === 'general' ? h('p', { class: 'field-hint', 'data-k': 'general-hint', text: 'Media de bala, blitz, rápidas y clásicas; no incluye problemas.' }) : null));
+          st.perf === 'general' ? h('p', { class: 'field-hint', 'data-k': 'general-hint', text: 'Media de bala, blitz, rápidas y clásicas; no incluye problemas.' }) : null),
+        monthlyPanel(hist));
     const info = h('aside', { class: 'panel side-info' },
       h('h3', { text: 'Alumno' }),
       h('dl', null, h('dt', { text: 'Origen' }), h('dd', { text: p.source === 'crm' ? 'CRM' : 'Añadido aquí' }),
@@ -281,6 +284,19 @@
       h('p', { class: 'field-hint', text: 'El ELO sube y baja con cada partida: mira la tendencia de varios meses, no un día suelto.' }));
     out.push(h('div', { class: 'detail' }, main, h('div', { class: 'side-col' }, info, goalPanel(p))));
     return out;
+  }
+
+  // Progreso mensual de la modalidad elegida (12 meses; solo desde el primer mes con ELO).
+  function monthlyPanel(hist) {
+    const rows = S.monthly(hist, st.today, 12).filter((r) => r.end != null);
+    return h('section', { class: 'panel monthly', 'data-k': 'monthly' }, h('div', { class: 'panel-head' }, h('h2', { text: `Progreso mensual · ${S.LABEL[st.perf]}` })),
+      rows.length ? h('table', { class: 'tbl' },
+        h('thead', null, h('tr', null, [['Mes'], ['ELO a fin de mes', 'num'], ['Cambio', 'num']].map(([t, c]) => h('th', { class: c, text: t })))),
+        h('tbody', null, rows.map((r) => h('tr', { 'data-k': 'month-' + r.month },
+          h('td', null, monthName(r.month), r.partial ? h('span', { class: 'pill cur', text: 'en curso' }) : null),
+          h('td', { class: 'num', text: String(r.end) }),
+          h('td', { class: 'num' }, r.active ? signed(r.change) : h('span', { class: 'nodata', text: 'sin partidas' }))))))
+        : h('p', { class: 'field-hint', text: `Todavía no hay partidas de ${S.LABEL[st.perf].toLowerCase()}.` }));
   }
 
   // shortcut: chedexSelect añade escuchas a document en cada render y no se quitan; bastante para el uso normal, revisar si la vista se repinta miles de veces.

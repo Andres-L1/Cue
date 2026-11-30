@@ -56,6 +56,7 @@ T.run(async () => {
   ok((await u.texts('tr[data-id="crm:b"] .pill.alert'))[0] === 'Sin jugar 30 días', 'alerta: sin jugar');
   ok((await u.texts('tr[data-id="crm:c"] .pill.alert'))[0] === '−60 en 30 días · Blitz', 'alerta: caída');
   ok(!(await u.has('tr[data-id="crm:a"] .pill.alert')), 'sin alerta para quien sube');
+  ok(await u.js(`(() => { const b = document.querySelector('.brand'), t = document.querySelector('.brand .tag').getBoundingClientRect(); return t.right <= b.getBoundingClientRect().right + 0.5; })()`), 'la etiqueta SEGUIMIENTO cabe en la barra lateral');
   if (process.env.SHOT) fs.writeFileSync(path.join(process.env.SHOT, 'lista.png'), (await require('electron').BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG());
   ok((await u.texts('[data-k="only-alerts"]'))[0] === '2 alumnos con alertas', 'resumen: 2 alumnos con alertas');
   await u.k('only-alerts');
@@ -89,6 +90,17 @@ T.run(async () => {
   // Detalle: objetivo existente, comparar.
   await u.k('open-crm:a');
   ok((await u.texts('#viewTitle'))[0] === 'Ana Activa', 'detalle de Ana');
+  // Progreso mensual (blitz): meses desde el del primer punto (hace 90 días) hasta el actual, el actual «en curso» con 1500.
+  const ym = (n) => ago(n).slice(0, 7);
+  const months = [...new Set([0, 2, 30, 60, 90].map(ym))];
+  if (process.env.SHOT) { await wait(300); fs.writeFileSync(path.join(process.env.SHOT, 'detalle.png'), (await require('electron').BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG()); }
+  ok((await u.texts('[data-k="monthly"] h2'))[0] === 'Progreso mensual · Blitz', 'progreso mensual: título con la modalidad');
+  ok((await u.js(`[...document.querySelectorAll('[data-k^="month-"]')].map((tr) => tr.dataset.k.slice(6)).join(',')`)) === months.join(','), 'progreso mensual: meses ' + months.join(','));
+  ok(await u.js(`(() => { const td = document.querySelectorAll('[data-k="month-${ym(0)}"] td'); return td[0].textContent.includes('en curso') && td[1].textContent === '1500'; })()`), 'progreso mensual: mes en curso con ELO 1500');
+  ok(!T.errs.length, 'progreso mensual: sin errores de consola');
+  await u.k('perf-rapid');
+  ok((await u.texts('[data-k="monthly"] p'))[0] === 'Todavía no hay partidas de rápidas.' && !(await u.has('[data-k^="month-"]')), 'progreso mensual: sin datos → mensaje');
+  await u.k('perf-blitz');
   ok((await u.texts('[data-k="goal-status"]'))[0].startsWith('Faltan 100 puntos'), 'panel de objetivo: ' + (await u.texts('[data-k="goal-status"]'))[0]);
   const paths = () => u.count('.chart svg path');
   const base = await paths();

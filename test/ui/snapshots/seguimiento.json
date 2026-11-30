@@ -49,6 +49,7 @@
     "goalStatus:function",
     "inRange:function",
     "lastActivity:function",
+    "monthly:function",
     "parseRatingHistory:function",
     "parseUser:function",
     "summary:function",
