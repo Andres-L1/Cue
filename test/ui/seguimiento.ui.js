@@ -94,13 +94,18 @@ T.run(async () => {
   const ym = (n) => ago(n).slice(0, 7);
   const months = [...new Set([0, 2, 30, 60, 90].map(ym))];
   if (process.env.SHOT) { await wait(300); fs.writeFileSync(path.join(process.env.SHOT, 'detalle.png'), (await require('electron').BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG()); }
-  ok((await u.texts('[data-k="monthly"] h2'))[0] === 'Progreso mensual · Blitz', 'progreso mensual: título con la modalidad');
+  ok(!(await u.has('[data-k="monthly"]')), 'mensual: no hay panel aparte debajo');
+  await u.k('range--1');
+  ok((await u.texts('[data-k="monthly"] h2'))[0] === 'Blitz · progreso mensual', 'progreso mensual: título con la modalidad');
   ok((await u.js(`[...document.querySelectorAll('[data-k^="month-"]')].map((tr) => tr.dataset.k.slice(6)).join(',')`)) === months.join(','), 'progreso mensual: meses ' + months.join(','));
   ok(await u.js(`(() => { const td = document.querySelectorAll('[data-k="month-${ym(0)}"] td'); return td[0].textContent.includes('en curso') && td[1].textContent === '1500'; })()`), 'progreso mensual: mes en curso con ELO 1500');
   ok(!T.errs.length, 'progreso mensual: sin errores de consola');
   await u.k('perf-rapid');
   ok((await u.texts('[data-k="monthly"] p'))[0] === 'Todavía no hay partidas de rápidas.' && !(await u.has('[data-k^="month-"]')), 'progreso mensual: sin datos → mensaje');
   await u.k('perf-blitz');
+  ok(!(await u.has('[data-k="compare"]')) && (await u.has('.stats')), 'mensual: sin comparar y con tarjetas');
+  await u.k('range-182');
+  ok((await u.has('.chart svg')) && !(await u.has('[data-k="monthly"]')), 'volver a 6 meses: gráfica y sin tabla mensual');
   ok((await u.texts('[data-k="goal-status"]'))[0].startsWith('Faltan 100 puntos'), 'panel de objetivo: ' + (await u.texts('[data-k="goal-status"]'))[0]);
   const paths = () => u.count('.chart svg path');
   const base = await paths();

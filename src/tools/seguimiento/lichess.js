@@ -171,7 +171,7 @@
   async function fetchLichess(username, { fetch = root.fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)), base = 'https://lichess.org' } = {}) {
     const name = cleanUser(username);
     if (!validUser(name)) throw new Error('El usuario de Lichess no es válido.');
-    async function get(url) {
+    async function get(url, empty404) {
       for (let attempt = 0; ; attempt++) {
         let r;
         try { r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(15000) }); } catch { throw new Error(NO_NET); }
@@ -181,6 +181,7 @@
           await wait(Number.isFinite(s) && s > 0 && s <= 300 ? s * 1000 : 60000);
           continue;
         }
+        if (r.status === 404 && empty404) return []; // el historial de algunas cuentas da 404 aunque el perfil exista
         if (r.status === 404) throw new Error('Ese usuario no existe en Lichess.');
         if (!r.ok) throw new Error(`${NO_NET} (código ${r.status})`);
         try { return await r.json(); } catch { throw new Error(NO_NET); }
@@ -189,7 +190,7 @@
     const path = `${base}/api/user/${encodeURIComponent(name)}`;
     const user = parseUser(await get(path));
     if (user.closed) throw new Error('Esa cuenta de Lichess está cerrada.');
-    const history = parseRatingHistory(await get(path + '/rating-history'));
+    const history = parseRatingHistory(await get(path + '/rating-history', true));
     return { username: name, user, history };
   }
 

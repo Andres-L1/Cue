@@ -1,6 +1,6 @@
 {
   "name": "chedex-launcher",
-  "version": "1.6.8",
+  "version": "1.6.9",
   "description": "Launcher de herramientas para creadores de contenido",
   "main": "main.js",
   "scripts": {

@@ -5,7 +5,8 @@
   const { chartSvg } = window.SeguimientoChart;
   const api = window.seguimiento;
   const $ = (id) => document.getElementById(id);
-  const RANGES = [[90, '3 meses'], [182, '6 meses'], [365, '1 año'], [0, 'Todo']];
+  const RANGES = [[-1, 'Mensual'], [90, '3 meses'], [182, '6 meses'], [365, '1 año'], [0, 'Todo']];
+  const effRange = () => (st.range < 0 ? 365 : st.range); // «Mensual» muestra la tabla por meses; tarjetas y PDF usan el último año
   const SORTS = [['name', 'Nombre'], ['elo', 'ELO'], ['up', 'Sube más'], ['down', 'Baja más'], ['idle', 'Más tiempo sin jugar']];
   const MAIN = '#ee7b30', CMP = '#7aa2f7'; // mismos colores que chart.js (tema oscuro)
 
@@ -123,7 +124,7 @@
   function pdf(p) {
     form({
       title: 'Informe para la familia', intro: 'PDF con la gráfica, la tabla por modalidad y tu comentario. El comentario no se guarda.',
-      values: { perf: st.perf, range: String(st.range), note: '' }, submit: 'Guardar PDF',
+      values: { perf: st.perf, range: String(effRange()), note: '' }, submit: 'Guardar PDF',
       fields: pdfFields('Qué ha trabajado, en qué ha mejorado, qué toca ahora…'),
       onSubmit: async (v) => saved(await api.pdf({ id: p.id, perf: v.perf, range: Number(v.range), note: v.note })),
     });
@@ -131,7 +132,7 @@
   function classPdf() {
     form({
       title: 'Informe de clase', intro: 'PDF para ti con todos los alumnos: ELO, variación, objetivo y alertas. Contiene datos de todos: para las familias usa el informe individual. El comentario no se guarda.',
-      values: { perf: st.perf, range: String(st.range), note: '' }, submit: 'Guardar PDF',
+      values: { perf: st.perf, range: String(effRange()), note: '' }, submit: 'Guardar PDF',
       fields: pdfFields('Notas para ti sobre la clase…'),
       onSubmit: async (v) => saved(await api.pdfClass({ perf: v.perf, range: Number(v.range), note: v.note })),
     });
@@ -239,7 +240,7 @@
     if (!p) { st.view = 'list'; return listView(); }
     const c = p.cache;
     const hist = c && c.history[st.perf];
-    const sm = c ? S.summary(hist, c.user.perfs[st.perf], st.range, st.today) : null;
+    const sm = c ? S.summary(hist, c.user.perfs[st.perf], effRange(), st.today) : null;
     setTop('Seguimiento · ' + (p.lichess || 'sin usuario'), p.name, [
       h('button', { class: 'btn small ghost', type: 'button', 'data-k': 'back', text: '← Alumnos', onclick: () => { st.view = 'list'; render(); } }),
       c ? h('button', { class: 'btn small ghost', type: 'button', 'data-k': 'pdf', text: 'Informe PDF', onclick: () => pdf(p) }) : null,
@@ -247,32 +248,32 @@
     ].filter(Boolean));
     const out = [];
     if (st.errors[p.id]) out.push(h('p', { class: 'warnline', role: 'alert', text: st.errors[p.id] + (c ? ' Se muestran los datos guardados.' : '') }));
-    const rangeLabel = RANGES.find((r) => r[0] === st.range)[1].toLowerCase();
+    if (c && !Object.keys(c.history).length) out.push(h('p', { class: 'field-hint', 'data-k': 'no-history', text: 'Lichess no da historial de ELO para esta cuenta (solo el ELO actual). Sin historial no hay gráfica ni progreso mensual.' }));
+    const rangeLabel = RANGES.find((r) => r[0] === effRange())[1].toLowerCase();
     // Comparar: vuelve a «Nadie» al cambiar de alumno o si la opción elegida ya no vale en esta modalidad.
     if (st.compareFor !== p.id) { st.compare = 'none'; st.compareFor = p.id; }
     const withPerf = st.people.filter((q) => q.cache && q.cache.history[st.perf] && q.cache.history[st.perf].length);
     const others = withPerf.filter((q) => q.id !== p.id);
     const other = others.find((q) => q.id === st.compare);
     if ((st.compare === 'avg' && withPerf.length < 2) || (st.compare !== 'avg' && !other)) st.compare = 'none';
-    const cmp = st.compare === 'avg' ? { points: S.average(withPerf.map((q) => q.cache.history), st.perf, st.today, st.range), name: 'Media de la clase' }
-      : other ? { points: S.inRange(other.cache.history[st.perf], st.range, st.today), name: other.name } : null;
+    const cmp = st.compare === 'avg' ? { points: S.average(withPerf.map((q) => q.cache.history), st.perf, st.today, effRange()), name: 'Media de la clase' }
+      : other ? { points: S.inRange(other.cache.history[st.perf], effRange(), st.today), name: other.name } : null;
     const main = !c
       ? h('div', { class: 'panel' }, h('div', { class: 'empty' },
         h('p', { text: p.lichess ? 'Todavía no hay datos de este alumno. Pulsa «Actualizar» para leer su ELO en Lichess.' : 'Este alumno no tiene usuario de Lichess. Ponle uno para seguir su ELO.' }),
         p.lichess ? null : h('button', { class: 'btn small', type: 'button', 'data-k': 'user-empty', text: 'Poner usuario', onclick: () => editUser(p) })))
       : h('div', { class: 'view' },
         h('div', { class: 'controls' }, seg(S.PERFS, st.perf, (v) => { st.perf = v; render(); }, 'Modalidad', 'perf'), seg(RANGES, st.range, (v) => { st.range = v; render(); }, 'Periodo', 'range'),
-          compareCtl(withPerf.length >= 2, others)),
+          st.range < 0 ? null : compareCtl(withPerf.length >= 2, others)),
         h('div', { class: 'stats' },
           h('div', { class: 'stat accent' }, h('span', { class: 'stat-label', text: 'ELO actual' }), h('b', { text: sm.current == null ? '—' : String(sm.current) + (sm.prov ? '?' : '') }), h('small', { text: sm.prov ? 'Provisional: pocas partidas' : S.LABEL[st.perf] })),
           h('div', { class: 'stat' }, h('span', { class: 'stat-label', text: 'Máximo' }), h('b', { text: sm.max == null ? '—' : String(sm.max) }), h('small', { text: 'En ' + rangeLabel })),
           h('div', { class: 'stat' }, h('span', { class: 'stat-label', text: 'Variación' }), sm.change == null ? h('b', { class: 'flat', text: '—' }) : h('b', { class: sm.change > 0 ? 'up' : sm.change < 0 ? 'down' : 'flat', text: sm.change > 0 ? `+${sm.change}` : sm.change < 0 ? `−${-sm.change}` : '0' }), h('small', { text: 'En ' + rangeLabel })),
           h('div', { class: 'stat' }, h('span', { class: 'stat-label', text: 'Partidas' }), h('b', { text: String(sm.games) }), h('small', { text: st.perf === 'puzzle' ? 'Problemas resueltos' : 'En total' }))),
-        h('div', { class: 'panel chart-panel' }, h('div', { class: 'panel-head' }, h('h2', { text: `${S.LABEL[st.perf]} · ${rangeLabel}` }), h('span', { class: 'sub', text: ageText(c) })),
-          svgEl(chartSvg(S.inRange(hist, st.range, st.today), cmp ? { width: 900, height: 320, compare: [{ points: cmp.points, color: CMP }] } : { width: 900, height: 320 }), 'chart'),
+        st.range < 0 ? monthlyPanel(hist, c) : h('div', { class: 'panel chart-panel' }, h('div', { class: 'panel-head' }, h('h2', { text: `${S.LABEL[st.perf]} · ${rangeLabel}` }), h('span', { class: 'sub', text: ageText(c) })),
+          svgEl(chartSvg(S.inRange(hist, effRange(), st.today), cmp ? { width: 900, height: 320, compare: [{ points: cmp.points, color: CMP }] } : { width: 900, height: 320 }), 'chart'),
           cmp ? h('div', { class: 'legend', 'data-k': 'legend' }, [[MAIN, p.name], [CMP, cmp.name]].map(([c, t]) => h('span', null, h('i', { style: `background:${c}` }), t))) : null,
-          st.perf === 'general' ? h('p', { class: 'field-hint', 'data-k': 'general-hint', text: 'Media de bala, blitz, rápidas y clásicas; no incluye problemas.' }) : null),
-        monthlyPanel(hist));
+          st.perf === 'general' ? h('p', { class: 'field-hint', 'data-k': 'general-hint', text: 'Media de bala, blitz, rápidas y clásicas; no incluye problemas.' }) : null));
     const info = h('aside', { class: 'panel side-info' },
       h('h3', { text: 'Alumno' }),
       h('dl', null, h('dt', { text: 'Origen' }), h('dd', { text: p.source === 'crm' ? 'CRM' : 'Añadido aquí' }),
@@ -287,9 +288,9 @@
   }
 
   // Progreso mensual de la modalidad elegida (12 meses; solo desde el primer mes con ELO).
-  function monthlyPanel(hist) {
+  function monthlyPanel(hist, c) {
     const rows = S.monthly(hist, st.today, 12).filter((r) => r.end != null);
-    return h('section', { class: 'panel monthly', 'data-k': 'monthly' }, h('div', { class: 'panel-head' }, h('h2', { text: `Progreso mensual · ${S.LABEL[st.perf]}` })),
+    return h('section', { class: 'panel monthly chart-panel', 'data-k': 'monthly' }, h('div', { class: 'panel-head' }, h('h2', { text: `${S.LABEL[st.perf]} · progreso mensual` }), h('span', { class: 'sub', text: ageText(c) })),
       rows.length ? h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, [['Mes'], ['ELO a fin de mes', 'num'], ['Cambio', 'num']].map(([t, c]) => h('th', { class: c, text: t })))),
         h('tbody', null, rows.map((r) => h('tr', { 'data-k': 'month-' + r.month },

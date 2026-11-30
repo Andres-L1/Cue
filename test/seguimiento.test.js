@@ -73,6 +73,8 @@ assert.ok(S.validUser('Lance5500') && S.validUser('a_b-9') && !S.validUser('a') 
   assert.strictEqual(x.r.history.rapid.length, 8); assert.strictEqual(x.r.user.perfs.blitz.rating, 2550);
   x = await run([resp(404, { error: 'Not found' })]);
   assert.strictEqual(x.e.message, 'Ese usuario no existe en Lichess.'); assert.strictEqual(x.calls.length, 1);
+  x = await run([resp(200, USER), resp(404, {})]);
+  assert.ok(x.r && Object.keys(x.r.history).length === 0 && x.r.user.perfs.blitz, 'historial 404 con perfil válido → sin historial, no error');
   x = await run([resp(200, { id: 'x', username: 'x', disabled: true })]);
   assert.match(x.e.message, /cerrada/);
   x = await run([resp(429, {}), resp(200, USER), resp(429, {}, { 'retry-after': '3' }), resp(200, RH)]);
