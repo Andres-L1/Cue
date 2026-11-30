@@ -268,7 +268,8 @@
           h('div', { class: 'stat' }, h('span', { class: 'stat-label', text: 'Partidas' }), h('b', { text: String(sm.games) }), h('small', { text: st.perf === 'puzzle' ? 'Problemas resueltos' : 'En total' }))),
         h('div', { class: 'panel chart-panel' }, h('div', { class: 'panel-head' }, h('h2', { text: `${S.LABEL[st.perf]} · ${rangeLabel}` }), h('span', { class: 'sub', text: ageText(c) })),
           svgEl(chartSvg(S.inRange(hist, st.range, st.today), cmp ? { width: 900, height: 320, compare: [{ points: cmp.points, color: CMP }] } : { width: 900, height: 320 }), 'chart'),
-          cmp ? h('div', { class: 'legend', 'data-k': 'legend' }, [[MAIN, p.name], [CMP, cmp.name]].map(([c, t]) => h('span', null, h('i', { style: `background:${c}` }), t))) : null));
+          cmp ? h('div', { class: 'legend', 'data-k': 'legend' }, [[MAIN, p.name], [CMP, cmp.name]].map(([c, t]) => h('span', null, h('i', { style: `background:${c}` }), t))) : null,
+          st.perf === 'general' ? h('p', { class: 'field-hint', 'data-k': 'general-hint', text: 'Media de bala, blitz, rápidas y clásicas; no incluye problemas.' }) : null));
     const info = h('aside', { class: 'panel side-info' },
       h('h3', { text: 'Alumno' }),
       h('dl', null, h('dt', { text: 'Origen' }), h('dd', { text: p.source === 'crm' ? 'CRM' : 'Añadido aquí' }),

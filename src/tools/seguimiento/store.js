@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { validUser, cleanUser, PERFS, todayISO } = require('./lichess');
+const { validUser, cleanUser, PERFS, todayISO, withGeneral } = require('./lichess');
 const { writeAtomic } = require('../../shared/json-store'); // solo la escritura atómica: Seguimiento no hace copias
 
 const empty = () => ({ version: 1, manual: [], lichess: {}, cache: {}, goals: {} });
@@ -34,9 +34,10 @@ function sanitize(d) {
   };
 }
 
-// Alumnos del CRM (con el usuario puesto aquí si lo hay) + manuales. La caché solo vale si es del usuario actual.
+// Alumnos del CRM (con el usuario puesto aquí si lo hay) + manuales. La caché solo vale si es del usuario actual
+// y se da con la modalidad 'general' calculada (en disco no se guarda).
 function listPeople(crm, data) {
-  const cacheFor = (id, u) => { const c = data.cache[id]; return c && u && c.username.toLowerCase() === u.toLowerCase() ? c : null; };
+  const cacheFor = (id, u) => { const c = data.cache[id]; return c && u && c.username.toLowerCase() === u.toLowerCase() ? withGeneral(c) : null; };
   const goal = (id) => (data.goals && Object.hasOwn(data.goals, id) ? data.goals[id] : null);
   const fromCrm = crm.map((s) => { const id = 'crm:' + s.id; const lichess = data.lichess[id] || s.lichess; return { id, name: s.name, lichess, source: 'crm', cache: cacheFor(id, lichess), goal: goal(id) }; });
   const manual = data.manual.map((m) => ({ ...m, source: 'manual', cache: cacheFor(m.id, m.lichess), goal: goal(m.id) }));

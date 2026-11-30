@@ -70,6 +70,13 @@ T.run(async () => {
     ok((await order()) === want, `orden ${k}: ${await order()}`);
   }
 
+  // Modalidad General (primera opción): solo blitz → mismo ELO; las alertas no se duplican.
+  ok((await u.texts('[data-k^="perf-"]'))[0] === 'General', 'lista: General es la primera modalidad');
+  await u.k('perf-general');
+  ok(await u.js(`document.querySelector('tr[data-id="crm:a"] .elo').textContent === '1500'`), 'lista General: ELO de Ana');
+  ok((await u.texts('tr[data-id="crm:c"] .pill.alert')).length === 1, 'lista General: una sola alerta de caída');
+  await u.k('perf-blitz');
+
   // Informe de clase.
   ok(await u.js(`!document.querySelector('[data-k="class-pdf"]').disabled`), 'informe de clase: habilitado');
   H.nextSave = path.join(T.out, 'clase.pdf');
@@ -90,6 +97,12 @@ T.run(async () => {
   await u.setVal('[data-k="compare"]', 'crm:c'); await wait(200);
   ok((await paths()) > base && (await u.texts('[data-k="legend"] span')).includes('Carla Cae'), 'comparar con otro alumno: trazo extra y leyenda');
   ok(!(await u.js(`[...document.querySelectorAll('[data-k="compare"] option')].some((o) => o.value === 'crm:a' || o.value === 'crm:d')`)), 'comparar: ni él mismo ni alumnos sin datos');
+  ok(!(await u.has('[data-k="general-hint"]')), 'detalle: sin nota de General en blitz');
+  await u.k('perf-general');
+  ok((await u.texts('[data-k="general-hint"]'))[0] === 'Media de bala, blitz, rápidas y clásicas; no incluye problemas.', 'detalle General: nota');
+  ok((await u.texts('.stat.accent b'))[0] === '1500' && (await u.texts('.chart-panel h2'))[0].startsWith('General'), 'detalle General: ELO y gráfica');
+  ok(await u.js(`document.querySelector('[data-k="compare"]').value === 'crm:c'`), 'detalle General: comparar sigue con Carla');
+  await u.k('perf-blitz');
 
   // Cambiar de alumno restablece «Nadie»; poner y quitar objetivo.
   await u.k('back'); await u.k('open-crm:b');

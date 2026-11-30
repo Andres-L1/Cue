@@ -17,6 +17,7 @@
     "LABEL.blitz:string",
     "LABEL.bullet:string",
     "LABEL.classical:string",
+    "LABEL.general:string",
     "LABEL.puzzle:string",
     "LABEL.rapid:string",
     "LABEL:object",
@@ -35,6 +36,9 @@
     "PERFS.4.0:string",
     "PERFS.4.1:string",
     "PERFS.4:object",
+    "PERFS.5.0:string",
+    "PERFS.5.1:string",
+    "PERFS.5:object",
     "PERFS:object",
     "alerts:function",
     "average:function",
@@ -50,7 +54,8 @@
     "summary:function",
     "todayISO:function",
     "validUser:function",
-    "variation:function"
+    "variation:function",
+    "withGeneral:function"
   ],
   "ipc": [
     "handle:seguimiento:addManual",

@@ -260,6 +260,54 @@ assert.ok(S.validUser('Lance5500') && S.validUser('a_b-9') && !S.validUser('a') 
   assert.ok(cs.includes('>1 oct 26<') && />24\d0</.test(cs), 'eje X y eje Y sobre todas las series');
   assert.ok(chartSvg(h.blitz, { theme: 'light', compare: [{ points: h.rapid }] }).includes('stroke="#3b6fd4"'));
 
+  // ---- Modalidad virtual «General» ----
+  assert.strictEqual(S.PERFS[0][0], 'general', 'General es la primera modalidad');
+  assert.deepStrictEqual(S.parseRatingHistory([{ name: 'general', points: [[2026, 1, 3, 1500]] }, { name: 'General', points: [[2026, 1, 3, 1500]] }]), {}, 'un «general» externo se ignora');
+  assert.deepStrictEqual(S.parseUser({ id: 'x', perfs: { general: { rating: 1500, games: 9 } } }).perfs, {}, 'perfs.general externo se ignora');
+  assert.strictEqual(S.withGeneral(null), null); assert.strictEqual(S.withGeneral(undefined), null);
+  // Una sola modalidad: General = esa modalidad.
+  const one = S.withGeneral(cacheOf({ blitz: [P('2026-11-01', 1500), P('2026-11-10', 1520)] }));
+  assert.deepStrictEqual(one.history.general, [P('2026-11-01', 1500), P('2026-11-10', 1520)]);
+  assert.ok(!('general' in one.user.perfs), 'sin perfs no hay perfs.general');
+  // Varias con inicio tardío; problemas no cuentan.
+  const gIn = { username: 'x1', fetchedAt: '2026-11-28T10:00:00Z',
+    history: { blitz: [P('2026-08-01', 1000), P('2026-11-10', 1100)], rapid: [P('2026-11-05', 1301)], puzzle: [P('2026-07-01', 2500)] },
+    user: { perfs: { blitz: { rating: 1100, games: 50, prov: false }, rapid: { rating: 1301, games: 7, prov: true }, puzzle: { rating: 2500, games: 300, prov: false } } } };
+  const gInCopy = JSON.parse(JSON.stringify(gIn));
+  const gOut = S.withGeneral(gIn);
+  assert.deepStrictEqual(gOut.history.general, [P('2026-08-01', 1000), P('2026-11-05', 1151), P('2026-11-10', 1201)], 'media del último ELO conocido; puzzle fuera');
+  assert.deepStrictEqual(gOut.user.perfs.general, { rating: 1201, games: 57, prov: false }, 'media de actuales y suma de partidas, sin problemas');
+  assert.deepStrictEqual(gIn, gInCopy, 'no muta la entrada');
+  assert.strictEqual(gOut.history.blitz, gIn.history.blitz, 'el resto se conserva');
+  // Sin datos (o solo problemas) → sin general.
+  const onlyPuzzle = S.withGeneral(cacheOf({ puzzle: [P('2026-11-01', 2000)] }));
+  assert.ok(!('general' in onlyPuzzle.history) && !('general' in onlyPuzzle.user.perfs), 'solo problemas → sin General');
+  assert.deepStrictEqual(S.withGeneral(cacheOf({})).history, {});
+  // Alertas: General no duplica la caída de una modalidad.
+  assert.deepStrictEqual(S.alerts(S.withGeneral(cacheOf({ blitz: [P('2026-10-20', 1500), P('2026-11-28', 1460)] })), TODAY), [{ kind: 'drop', perf: 'blitz', change: -40 }]);
+  // listPeople da la caché con General; el archivo no cambia.
+  const wdir = path.join(tmp, 'general');
+  const ws = createStore(wdir, { now: () => new Date(2026, 10, 29, 12), newId: () => 'w1' });
+  ws.addManual({ name: 'Iván', lichess: 'ivan_1' });
+  ws.setCache('m:w1', { username: 'ivan_1', fetchedAt: '2026-11-28T10:00:00Z', history: gIn.history, user: gIn.user });
+  const before = fs.readFileSync(ws.file, 'utf8');
+  const iv = listPeople([], ws.get())[0];
+  assert.deepStrictEqual(iv.cache.user.perfs.general, { rating: 1201, games: 57, prov: false });
+  assert.strictEqual(iv.cache.history.general.length, 3);
+  assert.ok(!('general' in ws.get().cache['m:w1'].history), 'la caché en memoria no se toca');
+  assert.strictEqual(fs.readFileSync(ws.file, 'utf8'), before, 'el archivo no se toca');
+  // Objetivo sobre General (start como lo calcula index.js desde person.cache).
+  const gStart = S.summary(iv.cache.history.general, iv.cache.user.perfs.general, 0, TODAY).current;
+  assert.strictEqual(gStart, 1201);
+  assert.strictEqual(ws.setGoal('m:w1', { perf: 'general', target: 1400, by: '2026-12-31', start: gStart }).perf, 'general');
+  assert.strictEqual(createStore(wdir).get().goals['m:w1'].perf, 'general', 'objetivo General persistido');
+  // Informes con General.
+  const ivRep = docs.reportHtml({ ...iv, goal: null }, { perf: 'general', range: 0, today: TODAY });
+  assert.ok(ivRep.includes('<td>General</td>') && ivRep.includes('no incluye problemas') && ivRep.includes('ELO actual en general: <b>1201</b>'), 'PDF individual con General');
+  assert.ok(!docs.reportHtml({ ...iv, goal: null }, { perf: 'blitz', range: 0, today: TODAY }).includes('no incluye problemas'), 'nota solo con General');
+  const ivClass = docs.classReportHtml([iv], { perf: 'general', range: 0, today: TODAY });
+  assert.ok(ivClass.includes('no incluye problemas') && ivClass.includes('<b>1201</b>') && !ivClass.includes('· General<'), 'PDF de clase con General, sin alerta duplicada');
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('seguimiento: OK');
 })().catch((e) => { console.error(e); process.exit(1); });

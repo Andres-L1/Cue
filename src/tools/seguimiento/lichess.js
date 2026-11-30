@@ -1,9 +1,12 @@
 // Seguimiento: datos de Lichess. Funciones puras (también en la interfaz como window.SeguimientoLogic)
 // y fetchLichess, que solo se usa en el proceso principal. Sin datos en logs.
 (function (root) {
-  // Modalidades que se siguen, en el orden de la interfaz. Las claves son las de Lichess (rating-history y perfs).
-  const PERFS = [['bullet', 'Bala'], ['blitz', 'Blitz'], ['rapid', 'Rápidas'], ['classical', 'Clásicas'], ['puzzle', 'Problemas']];
+  // Modalidades que se siguen, en el orden de la interfaz. Las claves son las de Lichess (rating-history y perfs),
+  // salvo 'general': modalidad virtual que calcula withGeneral (media de las de GENERAL_OF; problemas no, otra escala).
+  const PERFS = [['general', 'General'], ['bullet', 'Bala'], ['blitz', 'Blitz'], ['rapid', 'Rápidas'], ['classical', 'Clásicas'], ['puzzle', 'Problemas']];
   const KNOWN = new Set(PERFS.map((p) => p[0]));
+  const GENERAL_OF = ['bullet', 'blitz', 'rapid', 'classical'];
+  const fromLichess = (k) => KNOWN.has(k) && k !== 'general'; // 'general' nunca viene de fuera
   const LABEL = Object.fromEntries(PERFS);
   const USER_RE = /^[A-Za-z0-9_-]{2,30}$/;
   const validUser = (s) => typeof s === 'string' && USER_RE.test(s);
@@ -25,7 +28,7 @@
     const out = {};
     for (const s of Array.isArray(json) ? json : []) {
       const key = s && perfKey(s.name);
-      if (!KNOWN.has(key) || !Array.isArray(s.points)) continue;
+      if (!fromLichess(key) || !Array.isArray(s.points)) continue;
       const byDate = new Map();
       for (const p of s.points) {
         if (!Array.isArray(p) || p.length < 4 || !p.every(Number.isInteger)) continue;
@@ -45,7 +48,7 @@
     if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error('Lichess no responde como se esperaba. Inténtalo más tarde.');
     const perfs = {};
     for (const [k, p] of Object.entries(json.perfs || {})) {
-      if (!KNOWN.has(k) || !p || !Number.isInteger(p.rating) || !(p.games > 0)) continue;
+      if (!fromLichess(k) || !p || !Number.isInteger(p.rating) || !(p.games > 0)) continue;
       perfs[k] = { rating: p.rating, games: p.games, prov: Boolean(p.prov) };
     }
     return { username: String(json.username || json.id || ''), closed: Boolean(json.disabled || json.tosViolation), perfs };
@@ -98,7 +101,7 @@
     const out = [];
     let worst = null;
     for (const [perf, pts] of Object.entries(cache.history)) {
-      if (!KNOWN.has(perf)) continue;
+      if (!fromLichess(perf)) continue; // 'general' repetiría la caída de una modalidad
       const change = variation(pts, 30, today);
       if (change != null && change <= -DROP_POINTS && (!worst || change < worst.change)) worst = { kind: 'drop', perf, change };
     }
@@ -121,6 +124,19 @@
       }
       return { date, rating: Math.round(sum / n) };
     });
+  }
+
+  // Copia de la caché con la modalidad 'general': historial = misma regla que average sobre las modalidades de GENERAL_OF;
+  // perfs = media de los ELO actuales y suma de partidas. Sin caché → la misma; sin ninguna modalidad con datos → sin 'general'.
+  function withGeneral(cache) {
+    if (!cache || !cache.history || !cache.user || !cache.user.perfs) return cache || null;
+    const series = GENERAL_OF.map((k) => cache.history[k]).filter((s) => Array.isArray(s) && s.length);
+    const perfs = GENERAL_OF.map((k) => cache.user.perfs[k]).filter(Boolean);
+    const history = { ...cache.history }, userPerfs = { ...cache.user.perfs };
+    delete history.general; delete userPerfs.general;
+    if (series.length) history.general = average(series.map((s) => ({ general: s })), 'general', null, 0);
+    if (perfs.length) userPerfs.general = { rating: Math.round(perfs.reduce((a, p) => a + p.rating, 0) / perfs.length), games: perfs.reduce((a, p) => a + p.games, 0), prov: false };
+    return { ...cache, history, user: { ...cache.user, perfs: userPerfs } };
   }
 
   function goalProgress(goal, current) {
@@ -160,7 +176,7 @@
   }
 
   const api = { PERFS, LABEL, validUser, cleanUser, todayISO, daysBetween, parseRatingHistory, parseUser, inRange, variation, summary, fetchLichess,
-    INACTIVE_DAYS, DROP_POINTS, lastActivity, alerts, average, goalProgress, goalStatus };
+    INACTIVE_DAYS, DROP_POINTS, lastActivity, alerts, average, withGeneral, goalProgress, goalStatus };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SeguimientoLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

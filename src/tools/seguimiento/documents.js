@@ -22,6 +22,7 @@ const low = (perf) => esc(S.LABEL[perf].toLowerCase());
 const currentOf = (c, perf, today) => (c ? S.summary(c.history[perf], c.user.perfs[perf], 0, today).current : null);
 const bar = (pct) => `<div class="bar"><i style="width:${pct}%"></i></div>`;
 const STATUS = { reached: '<span class="tag ok">Alcanzado</span>', overdue: '<span class="tag">Vencido</span>', open: '<span class="tag cur">En curso</span>' };
+const generalNote = (perf) => (perf === 'general' ? '<p class="off">General: media de bala, blitz, rápidas y clásicas; no incluye problemas.</p>' : '');
 const alertText = (a) => (a.kind === 'inactive' ? `Sin jugar ${a.days} días` : `−${-a.change} en 30 días · ${esc(S.LABEL[a.perf])}`);
 
 function goalBlock(person, today) {
@@ -49,6 +50,7 @@ function reportHtml(person, o) {
   }).join('');
   let best = null;
   for (const [k] of S.PERFS) {
+    if (k === 'general') continue; // es una media, no una modalidad
     const v = S.variation(c.history[k], range, o.today);
     if (v > 0 && (!best || v > best.v)) best = { k, v };
   }
@@ -65,6 +67,7 @@ ${bestLine}
 ${goalBlock(person, o.today)}
 <h2>Evolución · ${esc(S.LABEL[perf])}, ${RANGES[range]}</h2>
 <div class="chart">${chartSvg(pts, { width: 700, height: 250, theme: 'light' })}</div>
+${generalNote(perf)}
 <h2>Resumen por modalidad</h2>
 <table><thead><tr><th>Modalidad</th><th class="num">ELO actual</th><th class="num">Máximo</th><th class="num">30 días</th><th class="num">90 días</th><th class="num">Días con partidas</th><th class="num">Partidas</th></tr></thead><tbody>${rows}</tbody></table>
 ${o.note && String(o.note).trim() ? `<h2>Comentario del profesor</h2><div class="teacher"><p class="text">${esc(String(o.note).trim().slice(0, 3000))}</p></div>` : ''}
@@ -102,6 +105,7 @@ function classReportHtml(people, o) {
 <p class="lead">Alumnos con datos: <b>${withData.length}</b> de ${all.length}. ELO medio en ${low(perf)}: <b>${mean == null ? 'sin datos' : mean}</b>.</p>
 <h2>Media de la clase · ${esc(S.LABEL[perf])}, ${RANGES[range]}</h2>
 <div class="chart">${chartSvg(avg, { width: 700, height: 250, theme: 'light' })}</div>
+${generalNote(perf)}
 <h2>Alumnos</h2>
 <table><thead><tr><th>Alumno</th><th class="num">ELO</th><th class="num">30 días</th><th class="num">90 días</th><th class="num">Última partida</th><th>Objetivo</th><th>Alertas</th></tr></thead><tbody>${rows}</tbody></table>
 ${without.length ? `<p class="off">Sin datos: ${without.map((p) => esc(p.name)).join(', ')}.</p>` : ''}
