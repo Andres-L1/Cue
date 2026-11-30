@@ -158,6 +158,19 @@
     note.textContent = r === 'valid' ? 'Acceso actualizado.' : r === 'invalid' ? '' : 'No se ha podido conectar con Chedex. Se mantiene tu acceso anterior.';
     note.hidden = !note.textContent;
   });
+  // Por si la comprobación automática falla. Si hay versión nueva, la capa de actualización aparece sola (update:status).
+  const UPD = {
+    available: (r) => `Hay una versión nueva (v${r.version}).`, none: () => `Ya tienes la última versión (v${$('ver').textContent.replace(/^v/, '')}).`,
+    downloading: () => 'Ya se está descargando una actualización.', dev: () => 'En modo desarrollo no hay actualizaciones.',
+    error: () => 'No se ha podido comprobar. Revisa tu conexión a internet e inténtalo de nuevo.',
+  };
+  $('pUpdate').addEventListener('click', async () => {
+    const note = $('pUpdateNote'), btn = $('pUpdate');
+    btn.disabled = true; note.textContent = 'Buscando…'; note.hidden = false;
+    const r = await window.launcher.checkUpdate().catch(() => ({ state: 'error' }));
+    btn.disabled = false;
+    note.textContent = (UPD[r && r.state] || UPD.error)(r || {});
+  });
   $('profileBtn').addEventListener('click', showProfile);
   window.launcher.access.onChange(render);
   window.launcher.access.status().then(render);

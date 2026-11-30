@@ -1,6 +1,7 @@
 // Estados de la actualización obligatoria. Sin `electron` para poder probarla con node.
 function createUpdateFlow({ autoUpdater, send }) {
   let busy = false; // desde «Actualizar ahora» hasta un error
+  let seen = null;  // resultado de la última comprobación (para el botón manual del perfil)
 
   const fail = (e) => {
     console.warn('Updater:', e && e.message);
@@ -9,8 +10,8 @@ function createUpdateFlow({ autoUpdater, send }) {
     send({ state: 'error' });
   };
 
-  autoUpdater.on('update-available', (i) => { if (!busy) send({ state: 'available', version: i.version }); });
-  autoUpdater.on('update-not-available', () => { if (!busy) send({ state: 'none' }); });
+  autoUpdater.on('update-available', (i) => { seen = { state: 'available', version: i.version }; if (!busy) send({ state: 'available', version: i.version }); });
+  autoUpdater.on('update-not-available', () => { seen = { state: 'none' }; if (!busy) send({ state: 'none' }); });
   autoUpdater.on('download-progress', (p) => send({ state: 'downloading', percent: Math.round(p.percent) }));
   autoUpdater.on('update-downloaded', () => autoUpdater.quitAndInstall());
   autoUpdater.on('error', fail);
@@ -18,6 +19,13 @@ function createUpdateFlow({ autoUpdater, send }) {
   return {
     async check() {
       try { await autoUpdater.checkForUpdates(); } catch (e) { fail(e); }
+    },
+    // Comprobación pedida por el usuario: devuelve { state: 'available'|'none'|'error'|'downloading', version? }.
+    async checkNow() {
+      if (busy) return { state: 'downloading' };
+      seen = null;
+      try { await autoUpdater.checkForUpdates(); } catch (e) { console.warn('Updater:', e && e.message); return { state: 'error' }; }
+      return seen || { state: 'error' };
     },
     install() {
       if (busy) return;

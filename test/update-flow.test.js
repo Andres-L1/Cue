@@ -63,6 +63,20 @@ const assert = require('assert');
   t.up.emit('update-not-available', {});
   assert.deepStrictEqual(t.sent, [{ state: 'none' }]);
 
+  // Botón «Buscar actualización» del perfil: el resultado llega a quien lo pide.
+  t = make();
+  t.up.checkForUpdates = async () => { t.up.emit('update-available', { version: '9.9.9' }); };
+  assert.deepStrictEqual(await t.flow.checkNow(), { state: 'available', version: '9.9.9' });
+  t = make();
+  t.up.checkForUpdates = async () => { t.up.emit('update-not-available', {}); };
+  assert.deepStrictEqual(await t.flow.checkNow(), { state: 'none' });
+  t = make({ checkFails: true });
+  assert.deepStrictEqual(await t.flow.checkNow(), { state: 'error' });
+  t = make();
+  t.flow.install();
+  assert.deepStrictEqual(await t.flow.checkNow(), { state: 'downloading' });
+  assert.strictEqual(t.up.calls.check, 0, 'no comprueba mientras descarga');
+
   console.warn = warn;
   console.log('update OK');
 })().catch((e) => { console.error(e); process.exit(1); });

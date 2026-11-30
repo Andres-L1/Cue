@@ -11,7 +11,7 @@ function setupUpdater(getWindow) {
   };
 
   ipcMain.handle('app:version', () => app.getVersion());
-  if (!app.isPackaged) return; // en desarrollo no hay nada que actualizar
+  if (!app.isPackaged) { ipcMain.handle('update:check', () => ({ state: 'dev' })); return; } // en desarrollo no hay nada que actualizar
 
   const { autoUpdater } = require('electron-updater');
   autoUpdater.autoDownload = false; // se descarga al pulsar «Actualizar ahora»
@@ -19,6 +19,7 @@ function setupUpdater(getWindow) {
 
   const flow = createUpdateFlow({ autoUpdater, send });
   ipcMain.on('update:install', () => flow.install());
+  ipcMain.handle('update:check', () => flow.checkNow());
 
   // Comprobar cuando la ventana ya escucha `update:status`; si no, la capa no llegaría a mostrarse.
   const w = getWindow();

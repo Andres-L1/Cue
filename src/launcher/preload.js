@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('launcher', {
   launch: (id) => ipcRenderer.invoke('tools:launch', id),
   version: () => ipcRenderer.invoke('app:version'),
   onUpdate: (cb) => ipcRenderer.on('update:status', (_e, s) => cb(s)),
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.send('update:install'),
   access: {
     status: () => ipcRenderer.invoke('access:status'),
