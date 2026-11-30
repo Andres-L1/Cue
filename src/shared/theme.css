@@ -94,3 +94,36 @@ progress::-webkit-progress-value { background: var(--orange); border-radius: 999
 .cs-option.active { background: rgba(238,123,48,.14); color: #fff; }
 .cs-option[aria-selected="true"] { color: var(--orange); }
 .cs-option[aria-selected="true"]::before { content: ''; position: absolute; left: 11px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--orange); }
+
+/* Selector de fecha y hora de picker.js (el botón reutiliza .cs-button) */
+.cp-button.cp-empty { color: #5d6068; }
+.cp-pop {
+  position: fixed; z-index: 50; padding: 10px; color: var(--text); font: 500 14px var(--font);
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 18px 40px rgba(0,0,0,.55);
+}
+.cp-pop[hidden] { display: none; }
+.cp-date { width: 286px; }
+.cp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.cp-title { font-weight: 700; font-size: 14.5px; }
+.cp-nav, .cp-today { cursor: pointer; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: 700 13px var(--font); }
+.cp-nav { width: 30px; height: 30px; padding: 0; font-size: 18px; line-height: 1; }
+.cp-nav:hover, .cp-today:hover { border-color: var(--orange); color: var(--orange); }
+.cp-grid { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; }
+.cp-grid th { padding: 4px 0; font: 500 11px var(--mono); color: var(--muted); }
+.cp-day { height: 32px; padding: 0; text-align: center; border-radius: 8px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.cp-day:hover { background: rgba(238,123,48,.08); }
+.cp-day.out { color: #5d6068; }
+.cp-day.today { box-shadow: inset 0 0 0 1px var(--orange); }
+.cp-day.active { background: rgba(238,123,48,.18); color: #fff; }
+.cp-day[aria-selected="true"] { background: var(--orange); color: #1a1a1a; font-weight: 700; }
+.cp-day[aria-disabled="true"] { background: none; color: #3a3d44; cursor: default; text-decoration: line-through; }
+.cp-foot { display: flex; justify-content: flex-end; margin-top: 6px; }
+.cp-today { padding: 6px 12px; }
+.cp-time { display: flex; gap: 6px; width: 150px; }
+.cp-col { flex: 1; margin: 0; padding: 0; list-style: none; max-height: 224px; overflow-y: auto; }
+.cp-opt { padding: 7px 0; text-align: center; border-radius: 8px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.cp-opt:hover { background: rgba(238,123,48,.08); }
+.cp-opt.active { background: rgba(255,255,255,.05); }
+.cp-col.cur .cp-opt.active { background: rgba(238,123,48,.18); color: #fff; }
+.cp-opt[aria-selected="true"] { color: var(--orange); font-weight: 700; }

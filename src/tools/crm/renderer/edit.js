@@ -47,14 +47,20 @@
     return r.ok;
   }
 
+  // «Repetir cada semana» (v1.7.0): solo en clases sueltas; para alargar una serie existente se usa «Nueva serie».
+  const DAYS_PL = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'];
+  const repeatOf = (v) => (v.end === 'until' ? { until: v.until } : { count: +v.count });
   function editLesson(l, preset) {
     if (!l && needStudents()) return;
     const isNew = !l;
     l = l || { studentId: (preset && preset.studentId) || ui.agenda.student || ix().sorted[0].id, date: (preset && preset.date) || C.S.today, time: '17:00', minutes: 60, status: 'programada', note: '' };
+    const canRepeat = !l.seriesId;
+    // Sin la propia clase: al editarla, su fecha y hora antiguas no deben contar como «ya existe».
+    const repeatPlan = (v) => { try { return L.planRepeat({ ...C.S.data, lessons: C.S.data.lessons.filter((x) => x.id !== l.id) }, { studentId: v.studentId, date: v.date, time: v.time, minutes: +v.minutes }, repeatOf(v)); } catch (e) { return { error: e.message }; } };
     form({
       title: isNew ? 'Nueva clase' : 'Editar clase',
       intro: l.seriesId ? 'Esta clase es de una serie semanal. Al guardar o borrar podrás elegir si el cambio se aplica también a las siguientes.' : null,
-      values: { ...l, minutes: String(l.minutes) },
+      values: { ...l, minutes: String(l.minutes), repeat: false, end: 'count', count: '10', until: L.addDays(l.date, 90) },
       fields: [
         { name: 'studentId', label: 'Alumno', type: 'select', options: studentOptions() },
         { name: 'date', label: 'Fecha', type: 'date', half: true, required: 'Elige la fecha.', validate: (v) => (L.isDate(v) ? '' : 'Fecha no válida.') },
@@ -62,14 +68,37 @@
         { name: 'minutes', label: 'Duración (minutos)', type: 'number', half: true, min: 1, max: 600, required: 'Escribe la duración.', validate: (v) => (/^\d+$/.test(v) && +v >= 1 && +v <= 600 ? '' : 'Entre 1 y 600 minutos.') },
         { name: 'status', label: 'Estado', type: 'select', half: true, options: Object.entries(STATUS) },
         { name: 'note', label: 'Nota de la clase', type: 'textarea', rows: 2, placeholder: 'Opcional: qué se vio, qué repasar…' },
+        ...(canRepeat ? [
+          { name: 'repeat', label: 'Repetir cada semana', type: 'checkbox' },
+          { name: 'end', label: 'Termina', type: 'select', half: true, show: (v) => v.repeat, options: [['count', 'Tras un número de clases'], ['until', 'En una fecha']] },
+          { name: 'count', label: `Clases más (máx. ${L.SERIES_MAX - 1})`, type: 'number', half: true, min: 1, max: L.SERIES_MAX - 1, show: (v) => v.repeat && v.end === 'count', required: 'Escribe cuántas clases más.', validate: (v) => (/^\d+$/.test(v) && +v >= 1 && +v <= L.SERIES_MAX - 1 ? '' : `Entre 1 y ${L.SERIES_MAX - 1}.`) },
+          { name: 'until', label: 'Hasta (incluido)', type: 'date', half: true, show: (v) => v.repeat && v.end === 'until', required: 'Elige la fecha de fin.', validate: (v, all) => (!L.isDate(v) ? 'Fecha no válida.' : v <= all.date ? 'Debe ser posterior a la fecha de la clase.' : '') },
+        ] : []),
       ],
+      preview: canRepeat ? (v) => {
+        if (!v.repeat) return '';
+        if (!L.isDate(v.date) || !L.isTime(v.time)) return 'Elige la fecha y la hora de la clase.';
+        const head = `Todos los ${DAYS_PL[L.isoWeekday(v.date) - 1]} a las ${v.time}. `;
+        const p = repeatPlan(v);
+        if (p.error) return head + p.error;
+        if (!p.dates.length) return head + (p.skipped.length ? `Ya existen esas ${p.skipped.length} clases: no se creará ninguna.` : 'Ese periodo no incluye ninguna semana más.');
+        return head + `Se crearán ${fmt.count(p.dates.length, 'clase más', 'clases más')}: el mismo día de la semana a las ${v.time}, hasta ${fmt.date(p.dates[p.dates.length - 1])}.`
+          + (p.skipped.length ? ` ${fmt.count(p.skipped.length, 'ya existía y no se duplica', 'ya existían y no se duplican')}.` : '')
+          + (p.truncated ? ` Se ha limitado a ${L.SERIES_MAX} clases en total.` : '');
+      } : null,
       onSubmit: async (v) => {
-        const item = { ...v, minutes: +v.minutes, ...(isNew ? {} : { id: l.id }) };
+        const { repeat, end, count, until, ...rest } = v;
+        const item = { ...rest, minutes: +v.minutes, ...(isNew ? {} : { id: l.id }), ...(repeat ? { repeat: repeatOf(v) } : {}) };
         let scope = 'this';
         if (!isNew && seriesRest(l) > 0) {
           scope = await choose({ title: '¿Aplicar el cambio a la serie?', text: `Puedes cambiar solo esta clase o también las ${fmt.count(seriesRest(l), 'siguiente', 'siguientes')} de la serie que no están hechas (hora, duración, estado y nota; la fecha solo cambia en esta).`,
             options: [['this', 'Solo esta'], ['following', 'Esta y las siguientes']] });
           if (!scope) return { ok: false, canceled: true };
+        }
+        if (item.repeat) {
+          const r = await save({ kind: 'lessons', op: 'upsert', item, scope }, null, true);
+          if (r.ok) notify(`${isNew ? 'Clase creada' : 'Clase guardada'} y ${fmt.count(r.created, 'clase más', 'clases más')} cada semana${r.skipped ? ` (${r.skipped} ya existían)` : ''}.`);
+          return r;
         }
         return save({ kind: 'lessons', op: 'upsert', item, scope }, isNew ? 'Clase creada.' : scope === 'following' ? 'Clase y siguientes de la serie guardadas.' : 'Clase guardada.', true);
       },
@@ -78,14 +107,21 @@
   }
   // Clases de la misma serie posteriores a esta que no están hechas (las que cambiaría «esta y las siguientes»).
   const seriesRest = (l) => L.seriesFollowing(C.S.data, l).filter((x) => x.id !== l.id && x.status !== 'hecha').length;
+  // Clases de la misma serie, anteriores o posteriores, que no están hechas, sin contar esta (las que borraría «toda la serie»).
+  const seriesOthers = (l) => (l.seriesId ? C.S.data.lessons.filter((x) => x.seriesId === l.seriesId && x.id !== l.id && x.status !== 'hecha').length : 0);
   async function deleteLesson(l) {
     const what = `${nameOf(l.studentId)} · ${fmt.long(l.date)} a las ${l.time}.`;
-    if (l.status === 'hecha' || !seriesRest(l)) return remove('lessons', l.id, '¿Borrar la clase?', `${what} Si no se dio, también puedes marcarla como cancelada.`);
-    const n = seriesRest(l) + 1;
-    const scope = await choose({ title: '¿Borrar la clase de la serie?', text: `${what} «Esta y las siguientes» borra ${fmt.count(n, 'clase', 'clases')} de la serie; las ya hechas se conservan. No se puede deshacer (salvo restableciendo una copia).`,
-      options: [['this', 'Solo esta', 'danger'], ['following', 'Esta y las siguientes', 'danger']] });
+    const rest = seriesRest(l), others = seriesOthers(l);
+    if (l.status === 'hecha' || !others) return remove('lessons', l.id, '¿Borrar la clase?', `${what} Si no se dio, también puedes marcarla como cancelada.`);
+    const nf = rest + 1, na = others + 1;
+    // «Toda la serie» solo si borra más que «Esta y las siguientes» (hay clases anteriores sin hacer).
+    const options = [['this', 'Solo esta', 'danger'], ...(rest ? [['following', 'Esta y las siguientes', 'danger']] : []), ...(others > rest ? [['all', 'Toda la serie', 'danger']] : [])];
+    const scope = await choose({ title: '¿Borrar la clase de la serie?',
+      text: `${what}${rest ? ` «Esta y las siguientes» borra ${fmt.count(nf, 'clase', 'clases')}.` : ''}${others > rest ? ` «Toda la serie» borra ${fmt.count(na, 'clase', 'clases')}, también las anteriores.` : ''} Las ya hechas se conservan. No se puede deshacer (salvo restableciendo una copia).`,
+      options });
     if (!scope) return false;
-    return (await save({ kind: 'lessons', op: 'delete', id: l.id, scope }, scope === 'following' ? `${fmt.count(n, 'clase borrada', 'clases borradas')}.` : 'Borrado.')).ok;
+    const n = scope === 'all' ? na : nf;
+    return (await save({ kind: 'lessons', op: 'delete', id: l.id, scope }, scope === 'this' ? 'Borrado.' : `${fmt.count(n, 'clase borrada', 'clases borradas')}.`)).ok;
   }
 
   // Serie semanal: genera clases concretas (máx. 52) con vista previa antes de crear.

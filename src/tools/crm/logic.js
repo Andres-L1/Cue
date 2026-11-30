@@ -10,7 +10,7 @@
   const { isDate, isTime, todayISO, addDays, dayDiff, weekStart, weekDays, monthGrid, inRange } = part('dates');
   const { parseEuros, formatEuros } = part('money');
   const { empty, migrate, normalize, parseBackup } = part('validate');
-  const { isoWeekday, planSeries, seriesFollowing } = part('series');
+  const { isoWeekday, planSeries, planRepeat, seriesFollowing } = part('series');
   const { PLAN_TEMPLATES, planFromTemplate, newPlanTopics, topicCounts, planProgress, nextTopic, stalledStudents, nextTopics } = part('plans');
   const { applyMutation } = part('mutations');
   const { balances, balance, lowBalanceStudents, lessonsBetween, stats, reminders, gestionReport, progresoReport, receiptInfo } = part('reports');
@@ -19,7 +19,7 @@
   const api = {
     VERSION, STATUSES, TASK_KINDS, DEFAULT_SETTINGS, SERIES_MAX,
     TOPIC_STATUSES, PLAN_TEMPLATES, planFromTemplate, newPlanTopics, topicCounts, planProgress, nextTopic, stalledStudents, nextTopics,
-    isoWeekday, planSeries, seriesFollowing, receiptInfo, todaySummary, dueNotices,
+    isoWeekday, planSeries, planRepeat, seriesFollowing, receiptInfo, todaySummary, dueNotices,
     isDate, isTime, todayISO, addDays, dayDiff, weekStart, weekDays, monthGrid, inRange,
     parseEuros, formatEuros,
     empty, migrate, normalize, parseBackup, applyMutation,

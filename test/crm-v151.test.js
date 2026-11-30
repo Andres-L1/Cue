@@ -301,4 +301,112 @@ assert.strictEqual(D.checkSheetOpts({ taskIds: ids12 }, tk).tasks.length, 12);
   assert.ok(/apartado/.test(st2.warning()), 'conocido inválido → se aparta');
 }
 
+// ---------- v1.7.0: «Repetir cada semana» al crear o editar una clase, y borrar toda la serie ----------
+{
+  const OLD = require('./fixtures/crm-logic-1.5.1');
+  let w = L.empty();
+  w = apply(w, { kind: 'students', op: 'upsert', item: { name: 'Ana' } }).data;
+  const A = w.students[0].id;
+  w = apply(w, { kind: 'students', op: 'upsert', item: { name: 'Berta' } }).data;
+  const B = w.students[1].id;
+  const ofSer = (data, sid) => data.lessons.filter((l) => l.seriesId === sid).map((l) => l.date).sort();
+  const noRepeat = (data) => assert.ok(data.lessons.every((l) => !('repeat' in l)), 'repeat nunca se guarda');
+  // Crear con repeat count (2-dic-2026 es miércoles): la clase + 3 semanas, misma hora y duración, nota vacía, programadas.
+  let r1 = apply(w, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-02', time: '10:30', minutes: 45, status: 'hecha', note: 'Primera', repeat: { count: 3 } } });
+  assert.deepStrictEqual([r1.created, r1.skipped], [3, 0]);
+  const first = r1.data.lessons.find((l) => l.id === r1.id);
+  assert.ok(first.seriesId && first.seriesId !== first.id, 'la clase pasa a tener serie');
+  assert.deepStrictEqual([first.status, first.note], ['hecha', 'Primera']);
+  assert.deepStrictEqual(ofSer(r1.data, first.seriesId), ['2026-12-02', '2026-12-09', '2026-12-16', '2026-12-23']);
+  assert.ok(r1.data.lessons.filter((l) => l.id !== first.id).every((l) => l.studentId === A && l.time === '10:30' && l.minutes === 45 && l.status === 'programada' && l.note === ''));
+  noRepeat(r1.data);
+  // Crear con repeat until (incluido); hasta antes de la siguiente semana o igual a la fecha → error en español.
+  const r2 = apply(w, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-02', time: '10:30', repeat: { until: '2026-12-23' } } });
+  assert.deepStrictEqual([r2.created, ofSer(r2.data, r2.data.lessons[0].seriesId).length], [3, 4]);
+  err(() => apply(w, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-02', time: '10:30', repeat: { until: '2026-12-02' } } }), /posterior a la de la clase/);
+  err(() => apply(w, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-02', time: '10:30', repeat: { until: '2026-12-05' } } }), /No hay clases nuevas/);
+  err(() => apply(w, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-02', time: '10:30', repeat: 'cada semana' } }), /Datos no válidos/);
+  // repeat ausente, null o false: como antes (sin serie, sin created).
+  for (const rep of [undefined, null, false]) {
+    const r = apply(w, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-02', time: '10:30', repeat: rep } });
+    assert.ok(!('seriesId' in r.data.lessons[0]) && r.created === undefined && r.data.lessons.length === 1);
+    noRepeat(r.data);
+  }
+  // Límite 52 en total contando la clase: count 52 no vale; until lejano se recorta a 51 más.
+  err(() => apply(w, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-02', time: '10:30', repeat: { count: 52 } } }), /entre 1 y 51/);
+  err(() => apply(w, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-02', time: '10:30', repeat: { count: 0 } } }), /entre 1 y 51/);
+  const r3 = apply(w, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-02', time: '10:30', repeat: { until: '2029-01-01' } } });
+  assert.deepStrictEqual([r3.created, r3.data.lessons.length], [51, 52]);
+  assert.strictEqual(r3.data.lessons[51].date, L.addDays('2026-12-02', 51 * 7));
+  assert.strictEqual(apply(w, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-02', time: '10:30', repeat: { count: 51 } } }).created, 51);
+  // Duplicados: una clase de Ana el 16-dic a las 10:30 se salta (cuenta para count); otra hora u otro alumno no.
+  let w2 = apply(w, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-16', time: '10:30', note: 'Ya estaba' } }).data;
+  w2 = apply(w2, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-09', time: '11:00' } }).data;
+  w2 = apply(w2, { kind: 'lessons', op: 'upsert', item: { studentId: B, date: '2026-12-23', time: '10:30' } }).data;
+  const r4 = apply(w2, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-02', time: '10:30', repeat: { count: 3 } } });
+  assert.deepStrictEqual([r4.created, r4.skipped], [2, 1]);
+  const sid4 = r4.data.lessons.find((l) => l.id === r4.id).seriesId;
+  assert.deepStrictEqual(ofSer(r4.data, sid4), ['2026-12-02', '2026-12-09', '2026-12-23']);
+  assert.strictEqual(r4.data.lessons.filter((l) => l.date === '2026-12-16').length, 1, 'no duplica');
+  // Todo o nada: si todas existen ya, error y no se crea ni se guarda la clase.
+  const w3 = apply(w2, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-09', time: '10:30' } }).data;
+  const snap = JSON.stringify(w3);
+  err(() => apply(w3, { kind: 'lessons', op: 'upsert', item: { studentId: A, date: '2026-12-02', time: '10:30', repeat: { count: 2 } } }), /No hay clases nuevas/);
+  assert.strictEqual(JSON.stringify(w3), snap, 'applyMutation no toca los datos');
+  // Editar una clase suelta → pasa a serie (se mueve al miércoles 9 a las 12:00 y se repite 2 semanas).
+  const loose = w2.lessons.find((l) => l.note === 'Ya estaba');
+  const r5 = apply(w2, { kind: 'lessons', op: 'upsert', item: { id: loose.id, date: '2026-12-09', time: '12:00', repeat: { count: 2 } } });
+  const ed = r5.data.lessons.find((l) => l.id === loose.id);
+  assert.ok(ed.seriesId && r5.id === loose.id && r5.created === 2);
+  assert.deepStrictEqual(ofSer(r5.data, ed.seriesId), ['2026-12-09', '2026-12-16', '2026-12-23']);
+  assert.ok(!r5.data.lessons.some((l) => l.date === '2026-12-16' && l.time === '10:30'), 'su fecha y hora antiguas no cuentan como duplicado');
+  noRepeat(r5.data);
+  // Clase ya en una serie con repeat: mismas serie, empieza tras la última clase de la serie (no solapa).
+  const sid1 = first.seriesId;
+  const r6 = apply(r1.data, { kind: 'lessons', op: 'upsert', item: { id: first.id, repeat: { count: 2 } } });
+  assert.deepStrictEqual([r6.created, ofSer(r6.data, sid1)], [2, ['2026-12-02', '2026-12-09', '2026-12-16', '2026-12-23', '2026-12-30', '2027-01-06']]);
+  assert.ok(!r6.data.lessons.some((l) => l.seriesId && l.seriesId !== sid1), 'no crea otra serie');
+  err(() => apply(r1.data, { kind: 'lessons', op: 'upsert', item: { id: first.id, repeat: { until: '2026-12-23' } } }), /posterior a la última clase de la serie/);
+  // Borrar toda la serie (scope 'all'): anteriores y posteriores salvo las hechas; otras clases intactas.
+  const ser1 = r1.data.lessons.filter((l) => l.seriesId === sid1).sort((a, b) => (a.date < b.date ? -1 : 1));
+  let w4 = apply(r1.data, { kind: 'lessons', op: 'upsert', item: { studentId: B, date: '2026-12-09', time: '10:30' } }).data;
+  w4 = apply(w4, { kind: 'lessons', op: 'upsert', item: { id: ser1[2].id, status: 'hecha' } }).data;
+  const r7 = apply(w4, { kind: 'lessons', op: 'delete', scope: 'all', id: ser1[3].id });
+  assert.strictEqual(r7.count, 2);
+  assert.deepStrictEqual(r7.data.lessons.filter((l) => l.seriesId === sid1).map((l) => l.id).sort(), [ser1[0].id, ser1[2].id].sort(), 'las hechas se conservan');
+  assert.strictEqual(r7.data.lessons.length, w4.lessons.length - 2);
+  err(() => apply(r7.data, { kind: 'lessons', op: 'delete', scope: 'all', id: ser1[0].id }), /las ya hechas se conservan/);
+  err(() => apply(w4, { kind: 'lessons', op: 'delete', scope: 'all', id: 'nada' }), /ya no existe/);
+  // Clase suelta con scope 'all': solo ella. 'this' y 'following' sin cambios.
+  const bLesson = w4.lessons.find((l) => l.studentId === B);
+  assert.deepStrictEqual(apply(w4, { kind: 'lessons', op: 'delete', scope: 'all', id: bLesson.id }).count, 1);
+  assert.strictEqual(apply(w4, { kind: 'lessons', op: 'delete', id: ser1[1].id }).data.lessons.length, w4.lessons.length - 1);
+  assert.strictEqual(apply(w4, { kind: 'lessons', op: 'delete', scope: 'following', id: ser1[1].id }).count, 2);
+  // Archivo: version 1, ida y vuelta estable, y el lector de la 1.5.1 lo lee igual (seriesId ya existía).
+  assert.strictEqual(r6.data.version, 1);
+  assert.deepStrictEqual(L.parseBackup(JSON.stringify(r6.data)), r6.data);
+  assert.deepStrictEqual(OLD.parseBackup(JSON.stringify(r6.data)), r6.data);
+  // Almacenamiento: archivo viejo sin seriesId; un repeat no válido no escribe nada; uno válido no toca las demás clases.
+  const os = require('os'), fs = require('fs'), path = require('path');
+  const { createStore } = require('../src/tools/crm/store');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-crm-rep-'));
+  const oldFile = { version: 1, settings: { teacher: '', currency: '€', reminderDays: 21, lowBalance: 1 }, students: [{ id: 's1', name: 'Ana' }],
+    lessons: [{ id: 'l1', studentId: 's1', date: '2026-12-02', time: '10:30', minutes: 60, status: 'hecha', note: 'Vieja' }, { id: 'l2', studentId: 's1', date: '2026-12-03', time: '18:00', minutes: 60, status: 'programada', note: '' }], payments: [], tasks: [] };
+  fs.writeFileSync(path.join(dir, 'crm.json'), JSON.stringify(oldFile));
+  const st = createStore(dir, { now: () => new Date(2026, 10, 30, 10) });
+  const raw = () => fs.readFileSync(path.join(dir, 'crm.json'), 'utf8');
+  st.mutate({ kind: 'settings', op: 'set', item: { teacher: 'Prof' } });
+  const before = raw();
+  err(() => st.mutate({ kind: 'lessons', op: 'upsert', item: { id: 'l1', repeat: { count: 99 } } }), /entre 1 y 51/);
+  assert.strictEqual(raw(), before, 'todo o nada: no se escribe');
+  const res = st.mutate({ kind: 'lessons', op: 'upsert', item: { id: 'l1', repeat: { count: 1 } } });
+  assert.deepStrictEqual([res.created, res.skipped], [1, 0]);
+  const saved = JSON.parse(raw());
+  assert.strictEqual(saved.version, 1);
+  assert.ok(saved.lessons[0].seriesId && saved.lessons[2].seriesId === saved.lessons[0].seriesId && saved.lessons[2].date === '2026-12-09');
+  assert.deepStrictEqual(saved.lessons[1], oldFile.lessons[1], 'las demás clases quedan igual');
+  assert.ok(!raw().includes('repeat'));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 console.log('crm v1.5.1 OK');

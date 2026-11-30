@@ -31,6 +31,12 @@
 // save({ kind: 'lessons', op: 'delete', id, scope: 'following' })   → Estado + { count }  esta y las siguientes de la serie (nunca las hechas)
 // save({ kind: 'lessons', op: 'upsert', item, scope: 'following' }) → copia a las siguientes no hechas los campos cambiados
 //                                (hora, duración, estado salvo «hecha», nota). La fecha solo cambia en esta.
+// v1.7.0:
+// save({ kind: 'lessons', op: 'upsert', item: { ..., repeat: { count } | { until } } }) → Estado + { id, created, skipped }
+//                                guarda la clase y crea las semanas siguientes (mismo día, hora y duración; máx. 52 contando
+//                                la clase) en su serie (nueva si no tenía; si ya tenía, tras su última clase). repeat no se guarda.
+//                                Vista previa: CrmLogic.planRepeat(data, clase, repeat).
+// save({ kind: 'lessons', op: 'delete', id, scope: 'all' })         → Estado + { count }  toda la serie salvo las hechas
 // settings.notifyMinutes      0–240 (por defecto 10; 0 = sin avisos del sistema). Avisos: resumen al abrir el CRM cada día y
 //                                N minutos antes de cada clase, solo con la ventana del CRM abierta (los gestiona el proceso principal).
 // sheet(opts)                 → { ok, file }       hoja de ejercicios en PDF. opts = { taskIds: [1..12 tareas con FEN], title?, studentId?,

@@ -316,6 +316,7 @@
     "parseEuros:function",
     "planFromTemplate:function",
     "planProgress:function",
+    "planRepeat:function",
     "planSeries:function",
     "progresoReport:function",
     "receiptInfo:function",

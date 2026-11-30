@@ -4,7 +4,7 @@
   const { KINDS, fail } = P ? P.core : require('./core');
   const { todayISO } = P ? P.dates : require('./dates');
   const { obj, cleanSettings, cleanStudent, cleanLesson, CLEAN } = P ? P.validate : require('./validate');
-  const { planSeries, seriesFollowing } = P ? P.series : require('./series');
+  const { planSeries, planRepeat, seriesFollowing } = P ? P.series : require('./series');
   const { PLAN_OPS } = P ? P.plans : require('./plans');
 
   // Aplica un cambio. m = { kind, op: 'upsert'|'delete'|'set'|'series', item?, id?, scope? }. Devuelve { data, id } sin tocar `data`.
@@ -13,6 +13,9 @@
   // Clases: op 'series' crea una serie (item = spec de planSeries; devuelve también created y skipped).
   // scope 'following' en delete/upsert de una clase con serie: también las siguientes de la serie, nunca las ya hechas.
   // En upsert solo se copian a las siguientes los campos cambiados entre hora, duración, estado (salvo «hecha») y nota.
+  // scope 'all' en delete de una clase: todas las de su serie (anteriores y posteriores) salvo las hechas.
+  // upsert de una clase con item.repeat ({ count } | { until }, ver planRepeat; v1.7.0): guarda la clase y crea las semanas
+  // siguientes en su serie (si no tenía, una nueva); devuelve también created y skipped. repeat nunca se guarda.
   function applyMutation(data, m, ctx) {
     obj(m);
     const today = ctx.today || todayISO();
@@ -41,6 +44,12 @@
       return { data: { ...data, lessons: [...items, ...created] }, id: seriesId, created: created.length, skipped: p.skipped.length };
     }
     const following = m.kind === 'lessons' && m.scope === 'following';
+    if (m.op === 'delete' && m.kind === 'lessons' && m.scope === 'all') {
+      const l = items.find((x) => x.id === m.id) || fail('Ese elemento ya no existe.');
+      const gone = new Set(items.filter((x) => (l.seriesId ? x.seriesId === l.seriesId : x.id === l.id) && x.status !== 'hecha').map((x) => x.id));
+      if (!gone.size) fail('No hay clases que borrar: las ya hechas se conservan.');
+      return { data: { ...data, lessons: items.filter((x) => !gone.has(x.id)) }, id: m.id, count: gone.size };
+    }
     if (m.op === 'delete' && following) {
       const l = items.find((x) => x.id === m.id) || fail('Ese elemento ya no existe.');
       const gone = new Set(seriesFollowing(data, l).filter((x) => x.status !== 'hecha').map((x) => x.id));
@@ -63,11 +72,14 @@
       return { data: next, id: m.id };
     }
     if (m.op !== 'upsert') fail('Operación no válida.');
-    const item = obj(m.item);
+    const item = { ...obj(m.item) };
+    const repeat = m.kind === 'lessons' && item.repeat != null ? item.repeat : null;
+    if (m.kind === 'lessons') delete item.repeat;
     const i = item.id ? items.findIndex((x) => x.id === item.id) : -1;
     if (item.id && i < 0) fail('Ese elemento ya no existe.');
     const cctx = cleanCtx();
-    const clean = CLEAN[m.kind](i < 0 ? item : { ...items[i], ...item }, cctx);
+    let clean = CLEAN[m.kind](i < 0 ? item : { ...items[i], ...item }, cctx);
+    if (repeat && !clean.seriesId) clean = { ...clean, seriesId: ctx.newId ? ctx.newId() : fail('Falta el identificador.') };
     let nextItems = items.slice();
     if (i < 0) nextItems.push(clean); else nextItems[i] = clean;
     if (following && i >= 0 && items[i].seriesId) {
@@ -76,7 +88,11 @@
       const others = new Set(seriesFollowing(data, orig).filter((x) => x.id !== orig.id && x.status !== 'hecha').map((x) => x.id));
       nextItems = nextItems.map((x) => (others.has(x.id) ? cleanLesson({ ...x, ...patch }, cctx) : x));
     }
-    return { data: { ...data, [m.kind]: nextItems }, id: clean.id };
+    if (!repeat) return { data: { ...data, [m.kind]: nextItems }, id: clean.id };
+    const p = planRepeat({ ...data, lessons: nextItems }, clean, repeat);
+    if (!p.dates.length) fail('No hay clases nuevas que crear: ya existen todas o el periodo no incluye ninguna semana más.');
+    const created = p.dates.map((d) => cleanLesson({ ...p.item, date: d, status: 'programada', seriesId: clean.seriesId }, cctx));
+    return { data: { ...data, lessons: [...nextItems, ...created] }, id: clean.id, created: created.length, skipped: p.skipped.length };
   }
 
   const api = { applyMutation };

@@ -182,6 +182,45 @@ T.run(async () => {
   await pick('Esta y las siguientes');
   await okw(async () => (await series()).length === 5 && !(await u.dlg()), 'serie: borradas esta y las siguientes');
 
+  // v1.7.0 · «Repetir cada semana» en Nueva clase: campos que aparecen, vista previa, límite, alta; y «Toda la serie» al borrar.
+  const today = L.todayISO(), D0 = L.addDays(today, 3);
+  const DAYS_PL = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'];
+  const hiddenField = (label) => u.js(`(() => { const f = [...${top}.querySelectorAll('.field')].find((x) => { const l = x.querySelector('label,.flabel'); return l && l.textContent.replace(/ \\*$/, '').trim() === ${JSON.stringify(label)}; }); return !f || f.hidden; })()`);
+  await kk('f-lesson'); await wait(300);
+  ok(!(await hiddenField('Repetir cada semana')) && await hiddenField('Termina') && (await preview()) === '', 'repetir: casilla visible, «Termina» oculto y sin vista previa al principio');
+  await fill('Fecha', D0); await fill('Hora', '09:15'); await fill('Repetir cada semana', true);
+  ok(!(await hiddenField('Termina')) && !(await hiddenField('Clases más (máx. 51)')) && await hiddenField('Hasta (incluido)'), 'repetir: al marcar aparecen «Termina» y el número');
+  const head = `Todos los ${DAYS_PL[L.isoWeekday(D0) - 1]} a las 09:15. `;
+  let pv = await preview();
+  ok(pv.startsWith(head + 'Se crearán 10 clases más: el mismo día de la semana a las 09:15, hasta '), 'repetir: vista previa por número «' + pv + '»');
+  await fill('Termina', 'until'); await fill('Hasta (incluido)', L.addDays(D0, 14));
+  pv = await preview();
+  ok(await hiddenField('Clases más (máx. 51)') && pv.startsWith(head + 'Se crearán 2 clases más'), 'repetir: vista previa por fecha «' + pv + '»');
+  await fill('Termina', 'count'); await fill('Clases más (máx. 51)', '52'); await submit();
+  ok((await msgs()).includes('Entre 1 y 51.') && await u.dlg(), 'repetir: máximo 51 clases más (52 en total)');
+  await fill('Clases más (máx. 51)', '3'); await submit();
+  const rser = () => data().then((d) => d.lessons.filter((l) => l.studentId === sid && l.time === '09:15').sort((a, b) => (a.date < b.date ? -1 : 1)));
+  let rs = await rser();
+  ok(!(await u.dlg()) && rs.length === 4 && new Set(rs.map((l) => l.seriesId)).size === 1 && rs[0].seriesId
+    && rs.map((l) => l.date).join() === [0, 7, 14, 21].map((n) => L.addDays(D0, n)).join() && rs.every((l) => !('repeat' in l)), 'repetir: clase + 3 semanas en una serie, sin guardar «repeat»');
+  // En una clase que ya es de una serie no se ofrece «Repetir».
+  await kk('edl-' + rs[1].id); await wait(300);
+  ok(await hiddenField('Repetir cada semana') && (await u.js(`${top}.textContent`)).includes('Esta clase es de una serie semanal'), 'repetir: no aparece en una clase de serie (se mantiene el aviso)');
+  await u.key('Escape'); await wait(200);
+  // Borrar con «Toda la serie»: la primera hecha se conserva; desde la tercera, se ofrecen las tres opciones.
+  await kk('done-' + rs[0].id); await okw((d) => d.lessons.find((l) => l.id === rs[0].id).status === 'hecha', 'repetir: primera marcada hecha');
+  await kk('edl-' + rs[2].id); await wait(300);
+  await pick('Borrar'); await wait(200);
+  const chooseBtns = await u.js(`[...${top}.querySelectorAll('button')].map((b) => b.textContent.trim())`);
+  ok(['Solo esta', 'Esta y las siguientes', 'Toda la serie'].every((t) => chooseBtns.includes(t)), 'borrar serie: tres opciones (' + chooseBtns.join(' / ') + ')');
+  ok((await u.js(`${top}.textContent`)).includes('«Toda la serie» borra 3 clases'), 'borrar serie: recuento de «Toda la serie»');
+  await pick('Toda la serie');
+  await okw(async () => { rs = await rser(); return rs.length === 1 && rs[0].status === 'hecha' && !(await u.dlg()); }, 'borrar serie: toda la serie borrada salvo la hecha');
+  // Editar una clase suelta con «Repetir» la convierte en serie.
+  await kk('edl-' + nl.id); await wait(300);
+  await fill('Repetir cada semana', true); await fill('Clases más (máx. 51)', '1'); await submit();
+  await okw((d) => { const a = d.lessons.find((l) => l.id === nl.id); return a.seriesId && d.lessons.some((l) => l.id !== nl.id && l.seriesId === a.seriesId && l.date === L.addDays(a.date, 7) && l.time === a.time); }, 'repetir: clase suelta editada pasa a serie');
+
   // Cobro: importe validado, guardado en céntimos y recibo en PDF.
   await nav('cobros', 'Cobros');
   await kk('a-pay'); await wait(300);

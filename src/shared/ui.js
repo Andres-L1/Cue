@@ -166,6 +166,7 @@
         grid.append(wrap);
         els[fd.name] = { fd, input, msg, wrap };
         if (fd.type === 'select') window.chedexSelect(input);
+        if ((fd.type === 'date' || fd.type === 'time') && window.chedexPicker) window.chedexPicker(input); // sin picker.js: el nativo
       }
       const values = () => {
         const o = {};
@@ -181,10 +182,10 @@
       f.addEventListener('change', refresh); f.addEventListener('input', refresh); refresh();
       const setMsg = (k, text) => {
         const e = els[k]; e.msg.textContent = text || '';
-        const target = e.fd.type === 'select' ? e.wrap.querySelector('.cs-button') : e.input;
+        const target = e.input.hidden ? e.wrap.querySelector('.cs-button') : e.input; // select y fecha/hora con botón propio
         target.setAttribute('aria-invalid', String(Boolean(text)));
       };
-      const focusField = (k) => { const e = els[k]; (e.fd.type === 'select' ? e.wrap.querySelector('.cs-button') : e.fd.type === 'checks' ? e.input.querySelector('input') : e.input).focus(); };
+      const focusField = (k) => { const e = els[k]; (e.input.hidden ? e.wrap.querySelector('.cs-button') : e.fd.type === 'checks' ? e.input.querySelector('input') : e.input).focus(); };
 
       const submit = h('button', { class: 'btn small', type: 'submit', text: spec.submit || 'Guardar' });
       f.addEventListener('submit', async (e) => {
