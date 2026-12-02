@@ -1,12 +1,16 @@
 // Seguimiento: almacén local (proceso principal, sin Electron para probarlo con node). <dir>/seguimiento.json, escritura atómica.
 // { version: 1, manual: [{ id, name, lichess }], lichess: { 'crm:<id>': usuario }, cache: { <id>: { username, fetchedAt, history, user } },
 //   goals: { <id>: { perf, target, by, start, setAt } } } (goals es opcional: archivos anteriores → {})
+// Los campos desconocidos de primer nivel se conservan (como la app). Copias: exportText/importText en texto (sin cache),
+// con una copia backups/previa-<fecha>.json antes de sustituir (máx. 7, como CRM). Mismo formato que la app.
 // Puede contener nombres de menores y no va cifrado (mismo aviso que Torneos). Nunca registra datos en logs.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { validUser, cleanUser, PERFS, todayISO, withGeneral } = require('./lichess');
-const { writeAtomic } = require('../../shared/json-store'); // solo la escritura atómica: Seguimiento no hace copias
+const { writeAtomic, KEEP } = require('../../shared/json-store'); // escritura atómica; las copias van aquí (sin diarias)
+
+const KNOWN = ['version', 'manual', 'lichess', 'cache', 'goals'];
 
 const empty = () => ({ version: 1, manual: [], lichess: {}, cache: {}, goals: {} });
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
@@ -31,7 +35,15 @@ function sanitize(d) {
     lichess: Object.fromEntries(Object.entries(obj(o.lichess)).filter(([, v]) => validUser(v))),
     cache: Object.fromEntries(Object.entries(obj(o.cache)).filter(([, c]) => validCache(c))),
     goals: Object.fromEntries(Object.entries(obj(o.goals)).filter(([, g]) => validGoal(g))),
+    ...Object.fromEntries(Object.entries(o).filter(([k]) => !KNOWN.includes(k))),
   };
+}
+
+// Texto de una copia → datos válidos (sin efectos). Lanza con un motivo claro si no es una copia de Seguimiento.
+function parseBackup(text) {
+  let raw;
+  try { raw = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch { throw new Error('El archivo no es una copia válida (JSON dañado).'); }
+  try { return sanitize(raw); } catch { throw new Error('No es una copia de Seguimiento válida (formato desconocido).'); }
 }
 
 // Alumnos del CRM (con el usuario puesto aquí si lo hay) + manuales. La caché solo vale si es del usuario actual
@@ -46,8 +58,10 @@ function listPeople(crm, data) {
 
 function createStore(dir, { now = () => new Date(), newId = () => crypto.randomUUID() } = {}) {
   const file = path.join(dir, 'seguimiento.json');
+  const backups = path.join(dir, 'backups');
   let data = null;
   let warning = '';
+  const stamp = () => { const d = now(); return `${todayISO(d)}-${[d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join('')}`; };
 
   function load() {
     warning = '';
@@ -57,9 +71,7 @@ function createStore(dir, { now = () => new Date(), newId = () => crypto.randomU
       throw new Error('No se pudo leer el archivo de Seguimiento. Comprueba los permisos de la carpeta.');
     }
     try { data = sanitize(JSON.parse(txt)); } catch {
-      const d = now();
-      const stamp = `${d.getFullYear()}-${[d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')}-${[d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join('')}`;
-      const aside = path.join(dir, `seguimiento.corrupt-${stamp}.json`);
+      const aside = path.join(dir, `seguimiento.corrupt-${stamp()}.json`);
       try { fs.renameSync(file, aside); } catch { throw new Error('Los datos de Seguimiento no se pueden leer y no se han podido apartar. Cierra otros programas que usen el archivo.'); }
       data = empty();
       warning = `Los datos de Seguimiento no se podían leer y se han apartado sin borrarlos en ${aside}. Los alumnos del CRM siguen apareciendo; actualiza para volver a ver sus gráficas.`;
@@ -78,6 +90,23 @@ function createStore(dir, { now = () => new Date(), newId = () => crypto.randomU
     data = next; // solo si el disco lo tiene
   }
 
+  // Sustituye todo por una copia: valida, guarda el archivo actual como previa-<fecha>.json (máx. 7) y escribe.
+  function importText(text) {
+    const next = parseBackup(text);
+    get();
+    try {
+      if (fs.existsSync(file)) {
+        fs.mkdirSync(backups, { recursive: true });
+        fs.copyFileSync(file, path.join(backups, `previa-${stamp()}.json`));
+        const old = fs.readdirSync(backups).filter((n) => /^previa-\d{4}-\d{2}-\d{2}-\d{6}\.json$/.test(n)).sort().reverse().slice(KEEP);
+        for (const n of old) try { fs.unlinkSync(path.join(backups, n)); } catch { /* se reintentará */ }
+      }
+    } catch { throw new Error('No se pudo guardar la copia del estado actual; no se ha cambiado nada.'); }
+    save(next);
+    warning = '';
+    return data;
+  }
+
   const user = (raw, required) => {
     const u = cleanUser(raw);
     if (!u && !required) return '';
@@ -88,6 +117,12 @@ function createStore(dir, { now = () => new Date(), newId = () => crypto.randomU
   return {
     file, load, get,
     warning: () => warning,
+    // Copia en texto, como CRM: { version: 1, ...datos } sin la caché de Lichess (se vuelve a pedir y es lo que más pesa).
+    exportText() {
+      const { cache, ...rest } = get();
+      return JSON.stringify(rest, null, 1);
+    },
+    importText,
     addManual({ name, lichess } = {}) {
       const n = String(name == null ? '' : name).trim().slice(0, 80);
       if (!n) throw new Error('Falta el nombre del alumno.');
@@ -142,4 +177,4 @@ function createStore(dir, { now = () => new Date(), newId = () => crypto.randomU
   };
 }
 
-module.exports = { createStore, listPeople };
+module.exports = { createStore, listPeople, parseBackup };

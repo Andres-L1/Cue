@@ -3,7 +3,7 @@ const assert = require('assert');
 const os = require('os'), fs = require('fs'), path = require('path');
 const S = require('../src/tools/seguimiento/lichess');
 const { readCrmStudents } = require('../src/tools/seguimiento/crm-reader');
-const { createStore, listPeople } = require('../src/tools/seguimiento/store');
+const { createStore, listPeople, parseBackup } = require('../src/tools/seguimiento/store');
 const { chartSvg } = require('../src/tools/seguimiento/renderer/chart');
 const docs = require('../src/tools/seguimiento/documents');
 
@@ -345,6 +345,48 @@ assert.ok(S.validUser('Lance5500') && S.validUser('a_b-9') && !S.validUser('a') 
   assert.ok(rowOf('Sol').includes('<span class="up">+30</span>'), 'Último mes: mes completo (+30 de octubre; noviembre sería −130)');
   assert.ok(rowOf('Leo').includes('<td class="num">—</td>'), 'Último mes: — sin dato');
   assert.ok(rowOf('Mía').includes('sin partidas'), 'Último mes: sin partidas');
+
+  // ---- copias: exporta sin caché, ida y vuelta, rechazo sin tocar datos, copia previa (máx. 7), campos desconocidos ----
+  const bdir = path.join(tmp, 'copias');
+  const bfile = path.join(bdir, 'seguimiento.json');
+  let sec = 0;
+  let bs = createStore(bdir, { now: () => new Date(2026, 11, 2, 10, 0, sec++), newId: () => 'e1' });
+  bs.addManual({ name: 'Eva', lichess: 'eva_1' });
+  bs.setLichess('crm:a', 'ana_r');
+  bs.setGoal('m:e1', { perf: 'blitz', target: 1600, by: '2026-12-31', start: 1400 });
+  bs.setCache('m:e1', cacheOf({ blitz: [P('2026-11-01', 1500)] }));
+  fs.writeFileSync(bfile, JSON.stringify({ ...JSON.parse(fs.readFileSync(bfile, 'utf8')), extra: { a: 1 } }));
+  bs.load();
+  assert.deepStrictEqual(bs.get().extra, { a: 1 }, 'al cargar conserva los campos desconocidos');
+  bs.setLichess('crm:a', 'ana_s');
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(bfile, 'utf8')).extra, { a: 1 }, 'y al guardar');
+  const btext = bs.exportText();
+  const bout = JSON.parse(btext);
+  assert.ok(!('cache' in bout), 'sin caché');
+  assert.strictEqual(bout.version, 1);
+  assert.deepStrictEqual(bout.extra, { a: 1 });
+  assert.strictEqual(btext, JSON.stringify(bout, null, 1), 'mismo formato que CRM');
+  assert.deepStrictEqual(parseBackup(btext), { ...bout, cache: {} }, 'parseBackup: sin efectos, caché vacía');
+  const bbefore = fs.readFileSync(bfile, 'utf8');
+  for (const bad of ['{roto', '[]', JSON.stringify({ version: 2, manual: [] })]) {
+    assert.throws(() => parseBackup(bad), /copia/);
+    assert.throws(() => bs.importText(bad), /copia/);
+  }
+  assert.strictEqual(fs.readFileSync(bfile, 'utf8'), bbefore, 'inválida: no toca el archivo');
+  assert.strictEqual(bs.get().manual.length, 1);
+  assert.ok(!fs.existsSync(path.join(bdir, 'backups')), 'inválida: sin copia previa');
+  bs.clearGoal('m:e1');
+  const bback = bs.importText('\uFEFF' + btext);
+  assert.strictEqual(bback.goals['m:e1'].target, 1600);
+  assert.deepStrictEqual(bback.extra, { a: 1 });
+  assert.deepStrictEqual(bback.cache, {}, 'la caché se vuelve a pedir');
+  let bprev = fs.readdirSync(path.join(bdir, 'backups'));
+  assert.strictEqual(bprev.length, 1);
+  assert.match(bprev[0], /^previa-2026-12-02-\d{6}\.json$/);
+  assert.ok(!('m:e1' in JSON.parse(fs.readFileSync(path.join(bdir, 'backups', bprev[0]), 'utf8')).goals), 'la previa es el estado anterior');
+  assert.deepStrictEqual(createStore(bdir).get().goals, bback.goals, 'persistido');
+  for (let i = 0; i < 8; i++) bs.importText(btext);
+  assert.strictEqual(fs.readdirSync(path.join(bdir, 'backups')).length, 7, 'máximo 7');
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('seguimiento: OK');
