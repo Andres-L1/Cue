@@ -1,6 +1,6 @@
 // Registro de herramientas del launcher.
 // Para añadir una: crea src/tools/<id>/ con manifest.js (con `roles`) e index.js ({ open }) y añade su id a IDS (en el orden del launcher).
-const IDS = ['teleprompter', 'board-video', 'carousel', 'crm', 'torneos', 'ejercicios', 'seguimiento'];
+const IDS = ['teleprompter', 'board-video', 'carousel', 'crm', 'seguimiento', 'ejercicios', 'torneos'];
 
 // Carga tolerante: si una herramienta falla al cargarse se omite (con aviso) y el launcher y las demás siguen igual.
 function load(id, req = require) {

@@ -26,6 +26,6 @@ assert.ok(/ejercicios/.test(warned) && /roto/.test(warned), 'avisa del motivo');
   console.warn = () => {};
   let fresh;
   try { fresh = require('../src/tools'); } finally { console.warn = warn; require.cache[crmManifest] = saved; delete require.cache[indexPath]; }
-  assert.deepStrictEqual(fresh.list('admin').map((m) => m.id), ['teleprompter', 'board-video', 'carousel', 'torneos', 'ejercicios', 'seguimiento']);
+  assert.deepStrictEqual(fresh.list('admin').map((m) => m.id), ['teleprompter', 'board-video', 'carousel', 'seguimiento', 'ejercicios', 'torneos']);
 }
 console.log('registro: OK');
