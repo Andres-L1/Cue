@@ -172,14 +172,23 @@ const client = (s, srv, extra = {}) => createCloudBackup({ token: () => 'T'.repe
     assert.ok(JSON.parse(plain.tools.seguimiento).manual.some((m) => m.name === 'Marta'), 'Seguimiento al día');
   }
 
-  // ---- un archivo local dañado (apartado al releer) impide subir: no se sube una copia vacía ----
+  // ---- un archivo local dañado impide subir (sin apartarlo): no se sube una copia vacía ----
   {
     const srv = fakeServer();
     const dir = tmp(), s = stores(dir); seed(s);
-    fs.writeFileSync(path.join(dir, 'torneos', 'torneos.json'), '{dañado');
-    await assert.rejects(client(s, srv).upload({ password: PASS, repeat: PASS }), (e) => e.code === 'LOCAL_DAMAGED' && /Torneos/.test(e.message));
+    const bad = path.join(dir, 'torneos', 'torneos.json');
+    fs.writeFileSync(bad, '{dañado');
+    for (let i = 0; i < 2; i++) { // el segundo intento también se rechaza: la subida no aparta el archivo
+      await assert.rejects(client(s, srv).upload({ password: PASS, repeat: PASS }), (e) => e.code === 'LOCAL_DAMAGED' && /Torneos/.test(e.message));
+    }
+    assert.strictEqual(fs.readFileSync(bad, 'utf8'), '{dañado', 'el archivo sigue en su sitio');
+    assert.ok(!fs.readdirSync(path.join(dir, 'torneos')).some((n) => n.includes('corrupt')), 'nada apartado');
     assert.strictEqual(srv.backup, null, 'no se sube nada');
     assert.ok(!srv.calls.some((x) => x.method === 'PUT'));
+    // sin archivo (herramienta sin usar) sí se sube, vacía
+    const fresh = stores(tmp());
+    await client(fresh, srv).upload({ password: PASS, repeat: PASS });
+    assert.ok(srv.backup, 'herramientas vacías se suben');
   }
 
   // ---- apply: si una importación falla a mitad, se restauran las anteriores y se dice ----

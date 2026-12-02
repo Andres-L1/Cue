@@ -2,6 +2,7 @@
 // Paquete en claro { v: 1, createdAt, device: 'pc', app, tools: { crm, torneos, seguimiento } } con el texto de copia de cada
 // herramienta; se cifra con cloud-crypto y se guarda en chedex.app/api/backup con el código del launcher como Bearer.
 // La contraseña y el código nunca salen de aquí salvo hacia chedex.app (el código) y no se registran.
+const fs = require('fs');
 const { seal, open } = require('./cloud-crypto');
 
 const API = 'https://chedex.app/api/backup';
@@ -46,13 +47,20 @@ function createCloudBackup({ token, stores, version, toolsOpen = () => false, fe
     if (typeof p !== 'string' || p.length < 10) throw fail('La contraseña de copia debe tener al menos 10 caracteres.', 'SHORT_PASSWORD');
   };
 
-  // Relee el disco (las herramientas guardan con su propio store). Un archivo dañado se aparta al leerlo y quedaría vacío:
-  // en ese caso no se sube nada, para no sustituir la copia buena de la nube por una vacía.
+  // Relee el disco (las herramientas guardan con su propio store). Antes valida cada archivo sin moverlo: si uno está dañado
+  // no se sube nada, para no sustituir la copia buena de la nube por una vacía.
   function collect() {
     for (const [k, name] of TOOLS) {
-      stores[k].load();
-      if (stores[k].warning()) throw fail(`Los datos de ${name} de este PC estaban dañados y se han apartado. Abre ${name} y revisa el aviso antes de subir; no se ha subido nada.`, 'LOCAL_DAMAGED');
+      let txt;
+      try { txt = fs.readFileSync(stores[k].file, 'utf8'); } catch (e) {
+        if (e.code === 'ENOENT') continue; // herramienta sin usar: se sube vacía
+        throw fail(`No se pudieron leer los datos de ${name} de este PC; no se ha subido nada.`, 'LOCAL_READ');
+      }
+      try { stores[k].parse(txt); } catch { // solo se valida: subir no aparta ni mueve ningún archivo
+        throw fail(`Los datos de ${name} de este PC están dañados. Abre ${name} para revisarlos antes de subir; no se ha subido nada.`, 'LOCAL_DAMAGED');
+      }
     }
+    for (const [k] of TOOLS) stores[k].load();
     return {
       v: 1, createdAt: new Date().toISOString(), device: 'pc', app: version,
       tools: Object.fromEntries(TOOLS.map(([k]) => [k, stores[k].exportText()])),
