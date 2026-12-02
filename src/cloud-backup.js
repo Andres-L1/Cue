@@ -44,7 +44,7 @@ function createCloudBackup({ token, stores, version, toolsOpen = () => false, fe
   }
 
   const checkPassword = (p) => {
-    if (typeof p !== 'string' || p.length < 10) throw fail('La contraseña de copia debe tener al menos 10 caracteres.', 'SHORT_PASSWORD');
+    if (typeof p !== 'string' || p.length < 6) throw fail('La contraseña de copia debe tener al menos 6 caracteres.', 'SHORT_PASSWORD');
   };
 
   // Relee el disco (las herramientas guardan con su propio store). Antes valida cada archivo sin moverlo: si uno está dañado

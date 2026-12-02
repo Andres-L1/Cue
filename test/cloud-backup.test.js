@@ -82,7 +82,7 @@ const client = (s, srv, extra = {}) => createCloudBackup({ token: () => 'T'.repe
     assert.ok(!('cache' in JSON.parse(plain.tools.seguimiento)), 'Seguimiento sin caché');
 
     assert.deepStrictEqual(await ca.status(), { backup: null });
-    await assert.rejects(ca.upload({ password: 'corta', repeat: 'corta' }), /al menos 10 caracteres/);
+    await assert.rejects(ca.upload({ password: 'corta', repeat: 'corta' }), /al menos 6 caracteres/);
     await assert.rejects(ca.upload({ password: PASS, repeat: PASS + 'x' }), /no coinciden/, 'la primera vez se pide dos veces');
     await ca.upload({ password: PASS, repeat: PASS });
     assert.strictEqual(srv.calls.at(-1).auth, 'Bearer ' + 'T'.repeat(43));
