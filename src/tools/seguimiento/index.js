@@ -97,4 +97,5 @@ function open() {
   win.on('closed', () => { win = null; });
 }
 
-module.exports = { open };
+// isBusy: la copia de la nube no descarga mientras un refresco puede guardar encima (setCache con datos en memoria).
+module.exports = { open, isBusy: () => busy };

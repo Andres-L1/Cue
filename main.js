@@ -3,7 +3,7 @@ const path = require('path');
 const tools = require('./src/tools');
 const { setupUpdater } = require('./src/updater');
 const { createAccess, SITE_URL } = require('./src/access');
-const { createCloudBackup } = require('./src/cloud-backup');
+const { createCloudBackup, anyToolOpen } = require('./src/cloud-backup');
 
 let launcherWin = null;
 let access = null;
@@ -60,7 +60,7 @@ app.whenReady().then(() => {
       seguimiento: require('./src/tools/seguimiento/store').createStore(data('seguimiento')),
     },
     version: app.getVersion(),
-    toolsOpen: () => BrowserWindow.getAllWindows().some((w) => w !== launcherWin && !w.isDestroyed()),
+    toolsOpen: () => anyToolOpen(BrowserWindow.getAllWindows(), launcherWin, [require('./src/tools/seguimiento').isBusy]), // refresco de Seguimiento en curso
   });
   const cloudHandle = (ch, fn) => ipcMain.handle(ch, async (e, arg) => {
     if (!launcherWin || launcherWin.isDestroyed() || e.sender !== launcherWin.webContents) return { ok: false, error: 'Ventana no autorizada.' };

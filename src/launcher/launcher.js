@@ -196,14 +196,15 @@
     cloudMsg('', note);
     try { return await fn(); } finally { btns.forEach((b) => { b.disabled = false; }); cloudRender(); }
   }
+  const ASK = ['CONFIRM_REPLACE', 'CONFIRM_OVERWRITE']; // otra contraseña / sustituir la copia actual: confirmar y repetir con force
   const clearPass = () => { $('cPass').value = ''; $('cPass2').value = ''; };
   $('cloud').addEventListener('submit', (e) => {
     e.preventDefault();
     cloudBusy('Cifrando y subiendo…', async () => {
       const o = { password: $('cPass').value, repeat: $('cPass2').value };
       let r = await cloud.upload(o);
-      if (!r.ok && r.code === 'CONFIRM_REPLACE' && window.confirm(r.error)) r = await cloud.upload({ ...o, force: true });
-      if (!r.ok) return cloudMsg(r.code === 'CONFIRM_REPLACE' ? '' : r.error);
+      if (!r.ok && ASK.includes(r.code) && window.confirm(r.error)) r = await cloud.upload({ ...o, force: true });
+      if (!r.ok) return cloudMsg(ASK.includes(r.code) ? '' : r.error);
       clearPass();
       await cloudStatus();
       cloudMsg('', 'Copia subida.');

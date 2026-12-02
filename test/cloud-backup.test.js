@@ -115,7 +115,12 @@ const client = (s, srv, extra = {}) => createCloudBackup({ token: () => 'T'.repe
     assert.strictEqual(MSG.replace, 'Esta contraseña no abre tu copia actual. ¿Sustituirla de todos modos?');
     await cb.upload({ password: OTHER, force: true });
     assert.notStrictEqual(srv.backup.envelope, env);
-    await cb.upload({ password: OTHER }); // con la misma contraseña ya no pregunta
+    // con la misma contraseña también pide confirmación, con la fecha y el dispositivo de la copia actual
+    const env2 = srv.backup.envelope;
+    await assert.rejects(cb.upload({ password: OTHER }), (e) => e.code === 'CONFIRM_OVERWRITE' && /^Esto sustituirá la copia de la nube del .+ \(PC\)\. ¿Continuar\?$/.test(e.message));
+    assert.strictEqual(srv.backup.envelope, env2, 'sin confirmar no se sustituye');
+    await cb.upload({ password: OTHER, force: true });
+    assert.notStrictEqual(srv.backup.envelope, env2);
 
     await cb.remove();
     assert.strictEqual(srv.backup, null);
@@ -152,6 +157,55 @@ const client = (s, srv, extra = {}) => createCloudBackup({ token: () => 'T'.repe
     await assert.rejects(off.status(), /No se ha podido conectar/);
     const unlinked = client(s, srv, { token: () => '' });
     await assert.rejects(unlinked.status(), (e) => e.code === 'NO_TOKEN');
+  }
+
+  // ---- collect relee el disco: cambios hechos por la herramienta (otra instancia del store) se suben ----
+  {
+    const dir = tmp(), cloudStores = stores(dir); seed(cloudStores);
+    const c = client(cloudStores, fakeServer());
+    c.collect(); // deja los datos en memoria
+    const tool = stores(dir); // la ventana de la herramienta tiene su propio store
+    tool.crm.mutate({ kind: 'students', op: 'upsert', item: { name: 'Nueva' } });
+    tool.seguimiento.addManual({ name: 'Marta', lichess: 'marta_1' });
+    const plain = c.collect();
+    assert.ok(JSON.parse(plain.tools.crm).students.some((s) => s.name === 'Nueva'), 'CRM al día');
+    assert.ok(JSON.parse(plain.tools.seguimiento).manual.some((m) => m.name === 'Marta'), 'Seguimiento al día');
+  }
+
+  // ---- un archivo local dañado (apartado al releer) impide subir: no se sube una copia vacía ----
+  {
+    const srv = fakeServer();
+    const dir = tmp(), s = stores(dir); seed(s);
+    fs.writeFileSync(path.join(dir, 'torneos', 'torneos.json'), '{dañado');
+    await assert.rejects(client(s, srv).upload({ password: PASS, repeat: PASS }), (e) => e.code === 'LOCAL_DAMAGED' && /Torneos/.test(e.message));
+    assert.strictEqual(srv.backup, null, 'no se sube nada');
+    assert.ok(!srv.calls.some((x) => x.method === 'PUT'));
+  }
+
+  // ---- apply: si una importación falla a mitad, se restauran las anteriores y se dice ----
+  {
+    const a = stores(tmp()); seed(a);
+    const plain = client(a, fakeServer()).collect();
+    const bDir = tmp(), b = stores(bDir); b.crm.mutate({ kind: 'students', op: 'upsert', item: { name: 'Original' } });
+    const crmBefore = b.crm.get();
+    const broken = { ...b, torneos: { ...b.torneos, importText: () => { throw new Error('disco lleno'); } } };
+    assert.throws(() => client(broken, fakeServer()).apply(plain), (e) => e.code === 'APPLY_FAILED' && /Torneos/.test(e.message) && /restaurado.*CRM/.test(e.message));
+    assert.deepStrictEqual(b.crm.load(), crmBefore, 'CRM vuelve a sus datos anteriores');
+  }
+
+  // ---- un refresco de Seguimiento en curso cuenta como herramienta abierta ----
+  {
+    const { anyToolOpen } = require('../src/cloud-backup');
+    const launcher = { isDestroyed: () => false }, other = { isDestroyed: () => false };
+    assert.strictEqual(anyToolOpen([launcher], launcher, [() => false]), false);
+    assert.strictEqual(anyToolOpen([launcher, other], launcher, [() => false]), true);
+    assert.strictEqual(anyToolOpen([launcher], launcher, [() => true]), true, 'Seguimiento ocupado');
+    // Seguimiento expone isBusy (con Electron simulado para poder cargarlo con node)
+    const stub = new Proxy({}, { get: (_t, k) => (k === '__esModule' ? false : new Proxy(function () {}, { get: () => () => {} })) });
+    require.cache[require.resolve('electron')] = { id: 'electron', filename: 'electron', loaded: true, exports: stub };
+    const seg = require('../src/tools/seguimiento');
+    assert.strictEqual(typeof seg.isBusy, 'function');
+    assert.strictEqual(seg.isBusy(), false);
   }
 
   console.log('cloud-backup: OK');

@@ -17,6 +17,10 @@ const MSG = {
 };
 
 const fail = (message, code) => Object.assign(new Error(message), { code });
+const when = (b) => `${new Date(b.createdAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })} (${b.device === 'pc' ? 'PC' : 'móvil'})`;
+
+// Hay alguna ventana de herramienta (distinta del launcher) o una herramienta trabajando en segundo plano (busy).
+const anyToolOpen = (windows, launcher, busy = []) => windows.some((w) => w !== launcher && !w.isDestroyed()) || busy.some((f) => f());
 
 // stores: { crm, torneos, seguimiento } con exportText, importText y parse. toolsOpen: () => hay alguna ventana de herramienta.
 function createCloudBackup({ token, stores, version, toolsOpen = () => false, fetchFn = fetch, iter }) {
@@ -42,10 +46,18 @@ function createCloudBackup({ token, stores, version, toolsOpen = () => false, fe
     if (typeof p !== 'string' || p.length < 10) throw fail('La contraseña de copia debe tener al menos 10 caracteres.', 'SHORT_PASSWORD');
   };
 
-  const collect = () => ({
-    v: 1, createdAt: new Date().toISOString(), device: 'pc', app: version,
-    tools: Object.fromEntries(TOOLS.map(([k]) => [k, stores[k].exportText()])),
-  });
+  // Relee el disco (las herramientas guardan con su propio store). Un archivo dañado se aparta al leerlo y quedaría vacío:
+  // en ese caso no se sube nada, para no sustituir la copia buena de la nube por una vacía.
+  function collect() {
+    for (const [k, name] of TOOLS) {
+      stores[k].load();
+      if (stores[k].warning()) throw fail(`Los datos de ${name} de este PC estaban dañados y se han apartado. Abre ${name} y revisa el aviso antes de subir; no se ha subido nada.`, 'LOCAL_DAMAGED');
+    }
+    return {
+      v: 1, createdAt: new Date().toISOString(), device: 'pc', app: version,
+      tools: Object.fromEntries(TOOLS.map(([k]) => [k, stores[k].exportText()])),
+    };
+  }
 
   // Todo o nada: primero se validan las tres partes sin escribir; si alguna falla, no se aplica ninguna.
   // Cada importText deja su copia local previa antes de sustituir.
@@ -60,7 +72,18 @@ function createCloudBackup({ token, stores, version, toolsOpen = () => false, fe
         stores[k].parse(p.tools[k]);
       } catch (e) { throw fail(`La parte de ${name} de la copia no es válida: ${e.message} No se ha cambiado nada.`, 'BAD_PART'); }
     }
-    for (const [k] of TOOLS) stores[k].importText(p.tools[k]);
+    // Si una importación falla a mitad, se vuelven a importar las anteriores con lo que había (leído del disco justo antes).
+    const prev = TOOLS.map(([k]) => { stores[k].load(); return stores[k].exportText(); });
+    TOOLS.forEach(([k, name], i) => {
+      try { stores[k].importText(p.tools[k]); } catch (e) {
+        const done = TOOLS.slice(0, i), lost = [];
+        done.forEach(([dk, dname], j) => { try { stores[dk].importText(prev[j]); } catch { lost.push(dname); } });
+        const back = done.filter(([, n]) => !lost.includes(n)).map(([, n]) => n);
+        throw fail(`No se pudo importar ${name}: ${e.message}` +
+          (back.length ? ` Se han restaurado los datos anteriores de ${back.join(' y ')}.` : ' No se ha cambiado nada más.') +
+          (lost.length ? ` No se pudieron restaurar ${lost.join(' y ')}: usa su copia previa automática.` : ''), 'APPLY_FAILED');
+      }
+    });
   }
 
   return {
@@ -69,12 +92,15 @@ function createCloudBackup({ token, stores, version, toolsOpen = () => false, fe
     // repeat solo cuenta la primera vez (sin copia en la nube). force: sustituir aunque la contraseña no abra la copia actual.
     async upload({ password, repeat, force = false } = {}) {
       checkPassword(password);
+      const plain = collect(); // antes de la red: con datos locales dañados no se sigue
       const current = await call('GET', '/data');
       if (!current && repeat !== password) throw fail('Las dos contraseñas no coinciden.', 'MISMATCH');
       if (current && !force) {
+        // cualquier fallo al abrir (contraseña o sobre ilegible) se trata igual: sustituir solo con confirmación
         try { await open(current.envelope, password); } catch { throw fail(MSG.replace, 'CONFIRM_REPLACE'); }
+        throw fail(`Esto sustituirá la copia de la nube del ${when(current)}. ¿Continuar?`, 'CONFIRM_OVERWRITE');
       }
-      const envelope = await seal(JSON.stringify(collect()), password, iter ? { iter } : undefined);
+      const envelope = await seal(JSON.stringify(plain), password, iter ? { iter } : undefined);
       if (Buffer.byteLength(envelope) > MAX_SIZE) throw fail('La copia supera los 10 MB.', 'TOO_LARGE');
       return call('PUT', '', { envelope, device: 'pc', app: version });
     },
@@ -89,4 +115,4 @@ function createCloudBackup({ token, stores, version, toolsOpen = () => false, fe
   };
 }
 
-module.exports = { createCloudBackup, MSG, API };
+module.exports = { createCloudBackup, anyToolOpen, MSG, API };
