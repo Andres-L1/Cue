@@ -87,6 +87,9 @@ function createJsonStore(dir, { name, logic: L, now = () => new Date(), ctx: ext
   function replaceFrom(src) {
     let txt;
     try { txt = fs.readFileSync(src, 'utf8'); } catch { throw new Error('No se pudo leer la copia elegida.'); }
+    return replaceText(txt);
+  }
+  function replaceText(txt) {
     const next = L.parseBackup(txt, today()); // lanza con el motivo si no es válida
     get();
     try {
@@ -118,6 +121,10 @@ function createJsonStore(dir, { name, logic: L, now = () => new Date(), ctx: ext
       try { writeJson(target, get()); } catch { throw new Error('No se pudo guardar la copia en esa ubicación. Elige otra.'); }
     },
     importFrom: replaceFrom,
+    // Copia en texto (la de la nube): mismo contenido que exportTo/importFrom, sin archivo.
+    exportText: () => JSON.stringify(get(), null, 1),
+    importText: replaceText,
+    parse: (txt) => L.parseBackup(txt, today()), // valida sin efectos; lanza con el motivo
     restore: (bname) => replaceFrom(existing(bname)),
     list,
     removeBackup: (bname) => fs.unlinkSync(existing(bname)),

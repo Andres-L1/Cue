@@ -105,3 +105,10 @@ h1 { margin: 6px 0 0; font-weight: 800; font-size: clamp(36px, 4.6vw, 60px); lin
 .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 .profile-btn { margin-top: 10px; }
 .code-hint { font-family: var(--mono); letter-spacing: .12em; color: var(--text); }
+
+/* ---------- Copia en la nube (Perfil) ---------- */
+.cloud { align-self: stretch; justify-content: center; gap: 10px; max-height: 100%; overflow-y: auto; padding-right: 4px; }
+.cloud .cta { margin-top: 4px; gap: 14px; }
+.cloud-last { color: var(--text); font-size: 14px; }
+.cloud-warn { margin: 0; padding: 10px 12px; border-left: 3px solid var(--orange); background: var(--panel); border-radius: 8px; font-size: 13px; line-height: 1.5; color: #d8d7d1; }
+#cPass2[hidden], #cPass2Label[hidden], #cNote[hidden] { display: none; }

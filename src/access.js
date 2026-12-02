@@ -84,6 +84,8 @@ function createAccess({ file, safeStorage, send, fetchFn = fetch, now = Date.now
       apply({ state: 'ok' });
       return { ok: true };
     },
+    // Solo para el proceso principal (copia en la nube): nunca se pasa por IPC al renderer.
+    bearer: () => saved.token,
     unlink: () => { saved = { ...EMPTY }; persist(); apply({ state: 'locked', reason: 'none' }); },
   };
 }

@@ -79,6 +79,23 @@
           </div>
           <p id="pUpdateNote" class="desc" role="status" aria-live="polite" hidden></p>
         </div>
+        <form id="cloud" class="copy cloud" aria-labelledby="cTitle" hidden>
+          <p class="eyebrow"><i></i><span id="cTitle">Copia en la nube</span></p>
+          <p class="desc">Sube CRM, Torneos y Seguimiento cifrados con una contraseña que solo tú conoces y recupéralos en otro dispositivo.</p>
+          <p id="cLast" class="desc cloud-last" role="status" aria-live="polite"></p>
+          <label class="gate-label" for="cPass">Contraseña de copia</label>
+          <input id="cPass" class="gate-input" type="password" autocomplete="off" placeholder="Mínimo 10 caracteres">
+          <label id="cPass2Label" class="gate-label" for="cPass2" hidden>Repite la contraseña</label>
+          <input id="cPass2" class="gate-input" type="password" autocomplete="off" hidden>
+          <p class="cloud-warn">Si olvidas la contraseña de copia, no hay recuperación posible. Ni nosotros podremos ayudarte: es el precio de que no podamos ver nada.</p>
+          <p id="cError" class="gate-error" role="alert" hidden></p>
+          <p id="cNote" class="desc" role="status" aria-live="polite" hidden></p>
+          <div class="cta">
+            <button id="cUpload" class="btn" type="submit">Subir</button>
+            <button id="cDownload" class="btn" type="button">Descargar</button>
+            <button id="cDelete" class="gate-link" type="button">Borrar copia de la nube</button>
+          </div>
+        </form>
       </section>
     </main>
   </div>

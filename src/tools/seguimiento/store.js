@@ -123,6 +123,7 @@ function createStore(dir, { now = () => new Date(), newId = () => crypto.randomU
       return JSON.stringify(rest, null, 1);
     },
     importText,
+    parse: parseBackup, // valida sin efectos (copia de la nube)
     addManual({ name, lichess } = {}) {
       const n = String(name == null ? '' : name).trim().slice(0, 80);
       if (!n) throw new Error('Falta el nombre del alumno.');

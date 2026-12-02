@@ -1,11 +1,11 @@
 {
   "name": "chedex-launcher",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "Launcher de herramientas para creadores de contenido",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/teleprompter.test.js && node test/board-video.test.js && node test/carousel.test.js && node test/access.test.js && node test/update-flow.test.js && node test/util.test.js && node test/json-store.test.js && node test/roles.test.js && node test/crm.test.js && node test/crm-v151.test.js && node test/crm-v152.test.js && node test/torneos.test.js && node test/torneos-engine.test.js && node test/ejercicios.test.js && node test/seguimiento.test.js && node test/registro.test.js",
+    "test": "node test/teleprompter.test.js && node test/board-video.test.js && node test/carousel.test.js && node test/access.test.js && node test/update-flow.test.js && node test/util.test.js && node test/json-store.test.js && node test/roles.test.js && node test/crm.test.js && node test/crm-v151.test.js && node test/crm-v152.test.js && node test/torneos.test.js && node test/torneos-engine.test.js && node test/ejercicios.test.js && node test/seguimiento.test.js && node test/registro.test.js && node test/cloud-backup.test.js",
     "dist": "electron-builder"
   },
   "license": "MIT",

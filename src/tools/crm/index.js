@@ -128,6 +128,7 @@ function stopNotices() { clearInterval(ticker); ticker = null; }
 function open() {
   if (reuse(win)) return;
   setupIpc();
+  try { store.load(); } catch { /* el error lo verá la interfaz */ } // relee el disco: la copia de la nube puede haberlo cambiado
 
   win = createWindow(__dirname, { width: 1280, height: 860, minWidth: 980, minHeight: 640, title: 'Chedex · CRM', partition: PARTITION });
   win.webContents.once('did-finish-load', startNotices);

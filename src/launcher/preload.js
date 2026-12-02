@@ -7,6 +7,12 @@ contextBridge.exposeInMainWorld('launcher', {
   onUpdate: (cb) => ipcRenderer.on('update:status', (_e, s) => cb(s)),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.send('update:install'),
+  cloud: {
+    status: () => ipcRenderer.invoke('cloud:status'),
+    upload: (o) => ipcRenderer.invoke('cloud:upload', o),
+    download: (o) => ipcRenderer.invoke('cloud:download', o),
+    remove: () => ipcRenderer.invoke('cloud:delete'),
+  },
   access: {
     status: () => ipcRenderer.invoke('access:status'),
     link: (code) => ipcRenderer.invoke('access:link', code),

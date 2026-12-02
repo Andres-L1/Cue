@@ -92,6 +92,7 @@ const setupIpc = once(() => {
 function open() {
   if (reuse(win)) return;
   setupIpc();
+  try { store.load(); } catch { /* el error lo verá la interfaz */ } // relee el disco: la copia de la nube puede haberlo cambiado
   win = createWindow(__dirname, { width: 1280, height: 860, minWidth: 900, minHeight: 600, title: 'Chedex · Seguimiento', partition: PARTITION });
   win.on('closed', () => { win = null; });
 }

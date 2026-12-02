@@ -79,7 +79,7 @@ for (const txt of ['{roto', JSON.stringify({ version: 2, items: [1] })]) {
 {
   const crm = require('../src/tools/crm/store').createStore(tmpDir());
   const tor = require('../src/tools/torneos/store').createStore(tmpDir());
-  const base = ['file', 'load', 'get', 'mutate', 'warning', 'exportTo', 'importFrom', 'restore', 'list'];
+  const base = ['file', 'load', 'get', 'mutate', 'warning', 'exportTo', 'importFrom', 'exportText', 'importText', 'parse', 'restore', 'list'];
   assert.deepStrictEqual(Object.keys(crm), base, 'CRM sin removeBackup');
   assert.deepStrictEqual(Object.keys(tor), [...base, 'removeBackup']);
   assert.ok(crm.file.endsWith('crm.json') && tor.file.endsWith('torneos.json'));

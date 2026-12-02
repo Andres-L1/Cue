@@ -3,6 +3,7 @@ const path = require('path');
 const tools = require('./src/tools');
 const { setupUpdater } = require('./src/updater');
 const { createAccess, SITE_URL } = require('./src/access');
+const { createCloudBackup } = require('./src/cloud-backup');
 
 let launcherWin = null;
 let access = null;
@@ -49,6 +50,26 @@ app.whenReady().then(() => {
   ipcMain.handle('access:unlink', () => access.unlink());
   ipcMain.handle('access:refresh', () => access.refresh());
   ipcMain.handle('access:site', () => shell.openExternal(SITE_URL));
+  // Copia en la nube: mismos archivos que las herramientas; solo responde a la ventana del launcher.
+  const data = (id) => path.join(app.getPath('userData'), id);
+  const cloud = createCloudBackup({
+    token: () => access.bearer(),
+    stores: {
+      crm: require('./src/tools/crm/store').createStore(data('crm')),
+      torneos: require('./src/tools/torneos/store').createStore(data('torneos')),
+      seguimiento: require('./src/tools/seguimiento/store').createStore(data('seguimiento')),
+    },
+    version: app.getVersion(),
+    toolsOpen: () => BrowserWindow.getAllWindows().some((w) => w !== launcherWin && !w.isDestroyed()),
+  });
+  const cloudHandle = (ch, fn) => ipcMain.handle(ch, async (e, arg) => {
+    if (!launcherWin || launcherWin.isDestroyed() || e.sender !== launcherWin.webContents) return { ok: false, error: 'Ventana no autorizada.' };
+    try { return { ok: true, ...(await fn(arg && typeof arg === 'object' ? arg : {})) }; } catch (err) { return { ok: false, error: err.message, code: err.code }; }
+  });
+  cloudHandle('cloud:status', () => cloud.status());
+  cloudHandle('cloud:upload', (a) => cloud.upload({ password: a.password, repeat: a.repeat, force: a.force === true }));
+  cloudHandle('cloud:download', (a) => cloud.download({ password: a.password }));
+  cloudHandle('cloud:delete', () => cloud.remove());
   createLauncher();
   access.init();
   setupUpdater(() => launcherWin);

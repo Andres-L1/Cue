@@ -129,6 +129,8 @@
     $('pTitle').textContent = locked ? 'Vincula tu Launcher' : user || 'Cuenta vinculada';
     $('pHint').textContent = '••••••••' + (s.codeHint || '');
     $('pLinked').hidden = locked;
+    $('cloud').hidden = locked;
+    if (!locked) cloudStatus();
     $('pForm').hidden = !locked;
     $('launch').disabled = locked;
     $('lockNote').hidden = !locked;
@@ -170,6 +172,62 @@
     const r = await window.launcher.checkUpdate().catch(() => ({ state: 'error' }));
     btn.disabled = false;
     note.textContent = (UPD[r && r.state] || UPD.error)(r || {});
+  });
+  // Copia en la nube: la contraseña no se guarda; el código del launcher se queda en el proceso principal.
+  const cloud = window.launcher.cloud;
+  let cloudBackup = null; // metadatos de la copia actual (null = no hay)
+  const when = (b) => `${new Date(b.createdAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })} · ${b.device === 'pc' ? 'PC' : 'móvil'}${b.app ? ` (v${b.app})` : ''}`;
+  function cloudMsg(error, note) {
+    $('cError').textContent = error || ''; $('cError').hidden = !error;
+    $('cNote').textContent = note || ''; $('cNote').hidden = !note;
+  }
+  function cloudRender() {
+    $('cLast').textContent = cloudBackup ? `Última copia: ${when(cloudBackup)}` : 'Todavía no hay ninguna copia en la nube.';
+    $('cPass2').hidden = $('cPass2Label').hidden = Boolean(cloudBackup); // la primera vez se pide dos veces
+    $('cDownload').disabled = $('cDelete').disabled = !cloudBackup;
+  }
+  async function cloudStatus() {
+    const r = await cloud.status().catch(() => ({ ok: false, error: 'No se ha podido conectar con Chedex. Inténtalo de nuevo.' }));
+    if (r.ok) { cloudBackup = r.backup; cloudRender(); } else { $('cLast').textContent = ''; cloudMsg(r.error); }
+  }
+  async function cloudBusy(note, fn) {
+    const btns = ['cUpload', 'cDownload', 'cDelete'].map($);
+    btns.forEach((b) => { b.disabled = true; });
+    cloudMsg('', note);
+    try { return await fn(); } finally { btns.forEach((b) => { b.disabled = false; }); cloudRender(); }
+  }
+  const clearPass = () => { $('cPass').value = ''; $('cPass2').value = ''; };
+  $('cloud').addEventListener('submit', (e) => {
+    e.preventDefault();
+    cloudBusy('Cifrando y subiendo…', async () => {
+      const o = { password: $('cPass').value, repeat: $('cPass2').value };
+      let r = await cloud.upload(o);
+      if (!r.ok && r.code === 'CONFIRM_REPLACE' && window.confirm(r.error)) r = await cloud.upload({ ...o, force: true });
+      if (!r.ok) return cloudMsg(r.code === 'CONFIRM_REPLACE' ? '' : r.error);
+      clearPass();
+      await cloudStatus();
+      cloudMsg('', 'Copia subida.');
+    });
+  });
+  $('cDownload').addEventListener('click', () => {
+    if (!cloudBackup) return;
+    if (!$('cPass').value) return cloudMsg('Escribe la contraseña de copia.');
+    if (!window.confirm(`Copia del ${when(cloudBackup)}. ¿Sustituir los datos de este PC?`)) return;
+    cloudBusy('Descargando y descifrando…', async () => {
+      const r = await cloud.download({ password: $('cPass').value });
+      if (!r.ok) return cloudMsg(r.error);
+      clearPass();
+      cloudMsg('', 'Copia descargada. Se ha guardado una copia local de los datos anteriores en cada herramienta.');
+    });
+  });
+  $('cDelete').addEventListener('click', () => {
+    if (!window.confirm('¿Borrar la copia de la nube? Se borran la copia actual y la anterior. Tus datos de este PC no cambian.')) return;
+    cloudBusy('Borrando…', async () => {
+      const r = await cloud.remove();
+      if (!r.ok) return cloudMsg(r.error);
+      cloudBackup = null;
+      cloudMsg('', 'Copia de la nube borrada.');
+    });
   });
   $('profileBtn').addEventListener('click', showProfile);
   window.launcher.access.onChange(render);
