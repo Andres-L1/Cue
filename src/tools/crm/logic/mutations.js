@@ -16,6 +16,17 @@
   // scope 'all' en delete de una clase: todas las de su serie (anteriores y posteriores) salvo las hechas.
   // upsert de una clase con item.repeat ({ count } | { until }, ver planRepeat; v1.7.0): guarda la clase y crea las semanas
   // siguientes en su serie (si no tenía, una nueva); devuelve también created y skipped. repeat nunca se guarda.
+  // Operaciones sobre un solo elemento de la lista, aplicadas a los datos actuales del main: dos clics seguidos
+  // (con la interfaz aún sin refrescar) no se pisan. { kind, op, id, ... }: notas del alumno y asignaciones de una tarea.
+  const has = (t, m) => t.assigned.some((a) => a.studentId === m.studentId) || fail('Esa asignación ya no existe.');
+  const ELEM = {
+    addNote: ['students', (s, m) => ({ notes: [...s.notes, { ...obj(m.note), id: null }] })],
+    delNote: ['students', (s, m) => ({ notes: s.notes.filter((n) => n.id !== m.noteId) })],
+    assign: ['tasks', (t, m) => ({ assigned: [...t.assigned, { ...obj(m.item), studentId: m.studentId }] })],
+    setAssigned: ['tasks', (t, m) => has(t, m) && ({ assigned: t.assigned.map((a) => (a.studentId === m.studentId ? { ...a, ...obj(m.patch), studentId: a.studentId } : a)) })],
+    unassign: ['tasks', (t, m) => ({ assigned: t.assigned.filter((a) => a.studentId !== m.studentId) })],
+  };
+
   function applyMutation(data, m, ctx) {
     obj(m);
     const today = ctx.today || todayISO();
@@ -70,6 +81,15 @@
           ? { ...s, plan: { ...s.plan, topics: s.plan.topics.map((t) => (t.taskIds.includes(m.id) ? { ...t, taskIds: t.taskIds.filter((x) => x !== m.id) } : t)) } } : s));
       }
       return { data: next, id: m.id };
+    }
+    const elem = ELEM[m.op];
+    if (elem) {
+      if (elem[0] !== m.kind) fail('Operación no válida.');
+      const i = items.findIndex((x) => x.id === m.id);
+      if (i < 0) fail('Ese elemento ya no existe.');
+      const next = items.slice();
+      next[i] = CLEAN[m.kind]({ ...items[i], ...elem[1](items[i], m) }, cleanCtx());
+      return { data: { ...data, [m.kind]: next }, id: m.id };
     }
     if (m.op !== 'upsert') fail('Operación no válida.');
     const item = { ...obj(m.item) };

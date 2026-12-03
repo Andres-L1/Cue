@@ -89,6 +89,27 @@ err(() => apply(d, { kind: 'tasks', op: 'upsert', item: { title: 'X', link: 'jav
 err(() => apply(d, { kind: 'tasks', op: 'upsert', item: { title: 'X', assigned: [{ studentId: lucia }, { studentId: lucia }] } }), /dos veces/);
 d = apply(d, { kind: 'tasks', op: 'upsert', item: { id: task, assigned: [{ studentId: lucia, date: '2026-11-21', done: true }, { studentId: sinL, date: '2026-11-28' }] } }).data;
 assert.strictEqual(d.tasks[0].assigned[0].done, true);
+// Operaciones por elemento: dos clics seguidos con la interfaz aún sin refrescar no se pisan (las dos salen del mismo estado).
+{
+  const stale = d;
+  d = apply(apply(d, { kind: 'tasks', op: 'setAssigned', id: task, studentId: lucia, patch: { done: false } }).data,
+    { kind: 'tasks', op: 'setAssigned', id: task, studentId: sinL, patch: { done: true } }).data;
+  assert.deepStrictEqual(d.tasks[0].assigned.map((a) => a.done), [false, true], 'escenario A: se conservan los dos cambios');
+  err(() => apply(stale, { kind: 'tasks', op: 'setAssigned', id: task, studentId: 'nadie', patch: { done: true } }), /ya no existe/);
+  err(() => apply(stale, { kind: 'tasks', op: 'assign', id: task, studentId: lucia, item: { date: '2026-11-21' } }), /dos veces/);
+  err(() => apply(stale, { kind: 'students', op: 'assign', id: lucia, studentId: lucia }), /Operación no válida/);
+  const un = apply(d, { kind: 'tasks', op: 'unassign', id: task, studentId: sinL }).data;
+  assert.deepStrictEqual(apply(un, { kind: 'tasks', op: 'assign', id: task, studentId: sinL, item: { date: '2026-11-29', done: false } }).data.tasks[0].assigned.map((a) => a.studentId), [lucia, sinL]);
+  const n0 = d.students.find((x) => x.id === lucia).notes.length;
+  let dn = apply(d, { kind: 'students', op: 'addNote', id: lucia, note: { date: '2026-11-22', text: 'Uno' } }).data;
+  dn = apply(dn, { kind: 'students', op: 'addNote', id: lucia, note: { date: '2026-11-23', text: 'Dos' } }).data;
+  const notes = dn.students.find((x) => x.id === lucia).notes;
+  assert.deepStrictEqual(notes.slice(n0).map((x) => x.text), ['Uno', 'Dos'], 'escenario B: se conservan las dos notas');
+  assert.ok(notes.every((x) => x.id) && new Set(notes.map((x) => x.id)).size === notes.length);
+  dn = apply(dn, { kind: 'students', op: 'delNote', id: lucia, noteId: notes[n0].id }).data;
+  assert.deepStrictEqual(dn.students.find((x) => x.id === lucia).notes.slice(n0).map((x) => x.text), ['Dos']);
+  err(() => apply(d, { kind: 'students', op: 'addNote', id: lucia, note: { date: 'mal', text: 'x' } }), /fecha de la nota/);
+}
 
 d = apply(d, { kind: 'settings', op: 'set', item: { teacher: 'Andrés', reminderDays: '14' } }).data;
 assert.deepStrictEqual(d.settings, { teacher: 'Andrés', currency: '€', reminderDays: 14, lowBalance: 1, notifyMinutes: 10, stallDays: 30 });

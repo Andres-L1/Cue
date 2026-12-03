@@ -311,10 +311,10 @@
       const text = nText.value.trim();
       nMsg.textContent = !L.isDate(nDate.value) ? 'Elige una fecha válida.' : !text ? 'Escribe la nota.' : text.length > 5000 ? 'Máximo 5000 caracteres.' : '';
       if (nMsg.textContent) { (L.isDate(nDate.value) ? nText : nDate).focus(); return; }
-      await save({ kind: 'students', op: 'upsert', item: { id: s.id, notes: [...s.notes, { date: nDate.value, text }] } }, 'Nota añadida.');
+      await save({ kind: 'students', op: 'addNote', id: s.id, note: { date: nDate.value, text } }, 'Nota añadida.');
     };
     const delNote = async (n) => (await ask({ title: '¿Borrar la nota?', text: `Nota del ${fmt.date(n.date)}.` }))
-      && save({ kind: 'students', op: 'upsert', item: { id: s.id, notes: s.notes.filter((x) => x.id !== n.id) } }, 'Nota borrada.');
+      && save({ kind: 'students', op: 'delNote', id: s.id, noteId: n.id }, 'Nota borrada.');
 
     return h('article', { class: 'ficha', 'aria-label': `Ficha de ${s.name}` },
       h('header', { class: 'ficha-head panel' },
@@ -361,7 +361,7 @@
         { name: 'date', label: 'Fecha de asignación', type: 'date', required: 'Elige la fecha.', validate: (v) => (L.isDate(v) ? '' : 'Fecha no válida.') },
       ],
       submit: 'Asignar',
-      onSubmit: (v) => { const t = free.find((x) => x.id === v.taskId); return save({ kind: 'tasks', op: 'upsert', item: { id: t.id, assigned: [...t.assigned, { studentId: s.id, date: v.date, done: false }] } }, 'Tarea asignada.', true); },
+      onSubmit: (v) => { const t = free.find((x) => x.id === v.taskId); return save({ kind: 'tasks', op: 'assign', id: t.id, studentId: s.id, item: { date: v.date, done: false } }, 'Tarea asignada.', true); },
     });
   }
 

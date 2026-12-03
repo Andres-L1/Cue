@@ -249,12 +249,12 @@
         { name: 'date', label: 'Fecha de asignación', type: 'date', required: 'Elige la fecha.', validate: (v) => (L.isDate(v) ? '' : 'Fecha no válida.') },
       ],
       submit: 'Asignar',
-      onSubmit: (v) => save({ kind: 'tasks', op: 'upsert', item: { id: t.id, assigned: [...t.assigned, { studentId: v.studentId, date: v.date, done: false }] } }, `Asignada a ${nameOf(v.studentId)}.`, true),
+      onSubmit: (v) => save({ kind: 'tasks', op: 'assign', id: t.id, studentId: v.studentId, item: { date: v.date, done: false } }, `Asignada a ${nameOf(v.studentId)}.`, true),
     });
   }
-  const setAssigned = (t, sid, patch) => save({ kind: 'tasks', op: 'upsert', item: { id: t.id, assigned: t.assigned.map((a) => (a.studentId === sid ? { ...a, ...patch } : a)) } });
+  const setAssigned = (t, sid, patch) => save({ kind: 'tasks', op: 'setAssigned', id: t.id, studentId: sid, patch });
   const unassign = async (t, sid) => (await ask({ title: '¿Quitar la asignación?', text: `«${t.title}» dejará de estar asignada a ${nameOf(sid)}.`, ok: 'Quitar' }))
-    && save({ kind: 'tasks', op: 'upsert', item: { id: t.id, assigned: t.assigned.filter((a) => a.studentId !== sid) } }, 'Asignación quitada.');
+    && save({ kind: 'tasks', op: 'unassign', id: t.id, studentId: sid }, 'Asignación quitada.');
 
   Object.assign(C, { needStudents, editStudent, deleteStudent, editLesson, newSeries, exportIcs, setStatus, editPayment, deletePayment, editTask, deleteTask, assignTask, setAssigned, unassign });
 })();
