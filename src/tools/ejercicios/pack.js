@@ -1,7 +1,11 @@
 // Ejercicios: base de problemas en disco (<dir>/puzzles.ndjson.gz + meta.json). Escritura atómica; ausente o dañada = sin base.
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
+const { pipeline } = require('stream/promises');
+const { StringDecoder } = require('string_decoder');
 
 const PACK = 'puzzles.ndjson.gz', META = 'meta.json';
+// Tope del texto descomprimido (la base prevista ocupa bastante menos): un .gz malicioso no agota la memoria.
+const MAX_TEXT = 512 * 1024 * 1024;
 
 function writeAtomic(file, data) {
   const tmp = file + '.tmp';
@@ -25,17 +29,31 @@ function readMeta(dir) {
   } catch { return null; }
 }
 
-function loadPack(dir) {
-  let text;
-  try { text = zlib.gunzipSync(fs.readFileSync(path.join(dir, PACK))).toString('utf8'); } catch { return []; }
+// Asíncrona y por trozos (gunzip en stream): la carga de una base grande no bloquea el proceso principal.
+// Ausente, dañada o mayor que `max` descomprimida = [].
+async function loadPack(dir, max = MAX_TEXT) {
   const out = [];
-  for (const line of text.split('\n')) {
-    if (!line) continue;
+  const take = (line) => {
+    if (!line) return;
     try {
       const p = JSON.parse(line);
       if (typeof p.id === 'string' && typeof p.fen === 'string' && typeof p.moves === 'string' && Number.isFinite(p.rating) && Array.isArray(p.themes)) out.push(p);
     } catch { /* línea dañada: se omite */ }
-  }
+  };
+  try {
+    await pipeline(fs.createReadStream(path.join(dir, PACK)), zlib.createGunzip(), async (source) => {
+      const dec = new StringDecoder('utf8');
+      let size = 0, rest = '';
+      for await (const chunk of source) {
+        size += chunk.length;
+        if (size > max) throw new Error('La base supera el tamaño máximo.');
+        const lines = (rest + dec.write(chunk)).split('\n');
+        rest = lines.pop();
+        lines.forEach(take);
+      }
+      take(rest + dec.end());
+    });
+  } catch { return []; }
   return out;
 }
 

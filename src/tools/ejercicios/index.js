@@ -16,7 +16,7 @@ const BASE = 'https://github.com/Andres-L1/chedex-puzzles/releases/latest/downlo
 const HEADERS = { 'User-Agent': 'chedex.app (Launcher)' };
 let win = null;
 let dir = null;
-let puzzles = null; // base cargada en memoria (se carga al primer uso)
+let puzzles = null; // promesa de la base cargada en memoria (se carga al primer uso)
 let sheet = null; // última selección de la vista previa: { opts, items } — el PDF es exactamente lo que se vio
 const S = { remote: null, remoteError: '', downloading: null }; // downloading: { ctrl, got, total }
 
@@ -101,16 +101,17 @@ function options(o) {
   return { themes, minRating, maxRating, count, title: text(v.title, 80) || 'Ficha de ejercicios', student: text(v.student, 80), solutions: v.solutions !== false, noRepeat: v.noRepeat !== false };
 }
 
-function preview(o) {
+async function preview(o) {
   const opts = options(o);
   if (!P.readMeta(dir)) throw new Error('Primero descarga la base de problemas.');
   if (!puzzles) puzzles = P.loadPack(dir);
-  if (!puzzles.length) throw new Error('La base de problemas está dañada. Quítala y vuelve a descargarla.');
+  const all = await puzzles;
+  if (!all.length) throw new Error('La base de problemas está dañada. Quítala y vuelve a descargarla.');
   const exclude = new Set(opts.noRepeat ? H.load(dir) : []);
-  const r = L.selectPuzzles(puzzles, { ...opts, exclude });
+  const r = L.selectPuzzles(all, { ...opts, exclude });
   const items = [];
   for (const p of r.picked) { try { items.push({ ...p, ...L.toDiagram(p) }); } catch { /* problema inválido en la base: se omite */ } }
-  if (!items.length) throw new Error(r.available === 0 && exclude.size && L.selectPuzzles(puzzles, { ...opts, count: 1 }).picked.length ? 'Ya has usado todos los problemas con estos filtros. Reinicia el historial o elige otros temas o nivel.' : 'No hay problemas con estos filtros. Prueba con más temas o con otro nivel.');
+  if (!items.length) throw new Error(r.available === 0 && exclude.size && L.selectPuzzles(all, { ...opts, count: 1 }).picked.length ? 'Ya has usado todos los problemas con estos filtros. Reinicia el historial o elige otros temas o nivel.' : 'No hay problemas con estos filtros. Prueba con más temas o con otro nivel.');
   sheet = { opts, items };
   return {
     ok: true, shortage: opts.count - items.length, available: r.available,

@@ -26,32 +26,40 @@ function pack(lines) {
   assert.throws(() => L.parseManifest(null), /no es válid/);
 }
 
-// ---------- Instalar / cargar ----------
-{
+// ---------- Instalar / cargar (asíncrono) ----------
+(async () => {
   const dir = tmp();
-  assert.deepStrictEqual(P.loadPack(dir), [], 'sin base: lista vacía');
+  assert.deepStrictEqual((await P.loadPack(dir)), [], 'sin base: lista vacía');
   assert.strictEqual(P.readMeta(dir), null);
   const a = pack([JSON.stringify(FOOL), '{roto', JSON.stringify({ id: 'x' }), JSON.stringify(MATE2)]);
   P.installPack({ dir, manifest: a.manifest, gzBuffer: a.gz });
-  assert.deepStrictEqual(P.loadPack(dir).map((p) => p.id), ['fool1', '00sHx'], 'líneas rotas o incompletas se omiten');
+  assert.deepStrictEqual((await P.loadPack(dir)).map((p) => p.id), ['fool1', '00sHx'], 'líneas rotas o incompletas se omiten');
   assert.strictEqual(P.readMeta(dir).date, '2026-12-01');
 
   // sha256 incorrecto: no se instala y la base anterior queda intacta.
   const b = pack([JSON.stringify(PROMO)]);
   assert.throws(() => P.installPack({ dir, manifest: { ...b.manifest, sha256: '0'.repeat(64), date: '2027-01-01' }, gzBuffer: b.gz }), /dañad/);
   assert.throws(() => P.installPack({ dir, manifest: { ...b.manifest, date: '2027-01-01' }, gzBuffer: b.gz.subarray(0, 10) }), /incomplet/);
-  assert.deepStrictEqual(P.loadPack(dir).map((p) => p.id), ['fool1', '00sHx']);
+  assert.deepStrictEqual((await P.loadPack(dir)).map((p) => p.id), ['fool1', '00sHx']);
   assert.strictEqual(P.readMeta(dir).date, '2026-12-01');
   assert.deepStrictEqual(fs.readdirSync(dir).sort(), ['meta.json', 'puzzles.ndjson.gz'], 'sin temporales sueltos');
 
   // Base dañada en disco: no rompe, devuelve vacío.
   fs.writeFileSync(path.join(dir, 'puzzles.ndjson.gz'), 'no es gzip');
-  assert.deepStrictEqual(P.loadPack(dir), []);
+  assert.deepStrictEqual((await P.loadPack(dir)), []);
   fs.writeFileSync(path.join(dir, 'meta.json'), '{');
   assert.strictEqual(P.readMeta(dir), null);
   P.removePack(dir);
   assert.deepStrictEqual(fs.readdirSync(dir), []);
-}
+
+  // Base grande (varios trozos del stream, tildes partidas entre trozos) y tope de tamaño descomprimido.
+  const many = Array.from({ length: 5000 }, (_, i) => JSON.stringify({ ...FOOL, id: 'ñ' + i, themes: ['mate', 'ñandú'] }));
+  const big = pack(many);
+  P.installPack({ dir, manifest: big.manifest, gzBuffer: big.gz });
+  const loaded = await P.loadPack(dir);
+  assert.deepStrictEqual([loaded.length, loaded[4999].id, loaded[123].themes[1]], [5000, 'ñ4999', 'ñandú']);
+  assert.deepStrictEqual(await P.loadPack(dir, 10000), [], 'mayor que el tope: no se carga');
+})().catch((e) => { console.error(e); process.exit(1); });
 
 // ---------- Selección ----------
 {
