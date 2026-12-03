@@ -8,11 +8,14 @@ if (!isMainThread && workerData && workerData.swiss) {
   try { parentPort.postMessage({ ok: true, r: E.swissPair(workerData.t) }); } catch (e) { parentPort.postMessage({ ok: false, error: e.message }); }
 }
 
+// Empaquetado: un Worker no lee de app.asar; el hilo y el motor van en app.asar.unpacked (asarUnpack en package.json).
+const workerFile = __filename.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+
 // Resultado del hilo: { ok, r } o { ok: false, error } (fallo del motor); null si el hilo no ha podido arrancar.
 function run(t) {
   return new Promise((resolve) => {
     let w;
-    try { w = new Worker(__filename, { workerData: { swiss: true, t } }); } catch { resolve(null); return; }
+    try { w = new Worker(workerFile, { workerData: { swiss: true, t } }); } catch { resolve(null); return; }
     w.once('message', resolve);
     w.once('error', () => resolve(null));
     w.once('exit', () => resolve(null)); // sin efecto si ya llegó el mensaje

@@ -1,6 +1,6 @@
 {
   "name": "chedex-launcher",
-  "version": "1.7.3",
+  "version": "1.7.4",
   "description": "Launcher de herramientas para creadores de contenido",
   "main": "main.js",
   "scripts": {
@@ -74,6 +74,11 @@
         "owner": "Andres-L1",
         "repo": "Cue"
       }
+    ],
+    "asarUnpack": [
+      "src/tools/torneos/swiss-worker.js",
+      "src/tools/torneos/engine-adapter.js",
+      "src/tools/torneos/engine/**"
     ]
   },
   "dependencies": {
