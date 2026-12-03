@@ -7,11 +7,15 @@ const { BrowserWindow } = require('electron');
 const LAUNCHER = 'L'.repeat(39) + 'LNCH', COPY = 'C'.repeat(39) + 'WXYZ';
 const calls = [];
 let revoked = false; // el servidor deja de aceptar el código de copia
+const PAIR = 'P'.repeat(43), SECRET = 'S'.repeat(43);
+const pairSrv = { create: 201, claim: 202 }; // respuestas del emparejamiento (claim 200 = confirmado en la web)
 globalThis.fetch = async (url, o = {}) => {
   const auth = (o.headers && o.headers.Authorization) || '';
   calls.push({ url, auth });
   const res = (status, body) => ({ ok: status < 300, status, json: async () => body });
   if (url.endsWith('/api/launcher/verify')) return res(200, { username: 'ana_lichess', role: 'cliente' });
+  if (url.endsWith('/api/backup/pair')) return pairSrv.create === 201 ? res(201, { pair: PAIR, secret: SECRET, check: 'AB2C', url: 'https://chedex.app/copia?pair=' + PAIR, expiresIn: 600 }) : res(pairSrv.create, { error: 'Demasiadas peticiones. Espera unos minutos.' });
+  if (url.endsWith('/api/backup/pair/claim')) return pairSrv.claim === 200 ? res(200, { token: COPY }) : res(pairSrv.claim, pairSrv.claim === 202 ? { pending: true } : { error: 'Caducado' });
   if (url.includes('/api/backup')) return auth === 'Bearer ' + COPY && !revoked ? res(404, { error: 'No hay' }) : res(401, { error: 'El código de copia no es válido. Genera uno nuevo en chedex.app/copia.' });
   return res(404, {});
 };
@@ -79,6 +83,43 @@ T.run(async () => {
   ok(await vis('cUnlinked') && await dis('cUpload'), '401 al vincular: sigue sin código');
   ok(!JSON.parse(fs.readFileSync(path.join(T.userData, 'cloud-code.json'), 'utf8')).code, '401 al vincular: el código no se guarda');
   await shot('perfil-401');
+
+  // generar el código desde el Perfil (emparejamiento): espera, cancelar, caducado, 429 y confirmado
+  const claims = () => calls.filter((c) => c.url.endsWith('/pair/claim')).length;
+  ok(await vis('cPairIdle') && (await txt('cPair')) === 'Generar código de copia', 'sin código: botón Generar código de copia');
+  await u.click('#cPair');
+  ok(await until(() => vis('cPairWait')) && !(await vis('cPairIdle')), 'emparejamiento: panel de espera sustituye al campo');
+  ok((await txt('cCheck')) === 'AB2C', 'emparejamiento: código de comprobación grande');
+  ok(T.H.opened.includes('https://chedex.app/copia?pair=' + PAIR), 'emparejamiento: abre chedex.app/copia?pair= en el navegador');
+  ok(!(await u.js('document.documentElement.outerHTML')).includes(SECRET), 'el secret no llega al renderer');
+  ok(await until(() => claims() >= 1, 8000), 'emparejamiento: sondea /pair/claim');
+  await shot('perfil-emparejando');
+  await u.click('#cPairCancel');
+  ok(await vis('cPairIdle') && !(await vis('cPairWait')), 'cancelar: vuelve el botón y el campo');
+  const n = claims(); await wait(4000);
+  ok(claims() === n, 'cancelar: deja de sondear');
+
+  pairSrv.claim = 410;
+  await u.click('#cPair');
+  ok(await until(async () => (await txt('cError')) === 'El emparejamiento ha caducado. Vuelve a intentarlo.', 8000), 'caducado: mensaje');
+  ok(await vis('cPairIdle') && !(await dis('cPair')), 'caducado: se puede reintentar');
+
+  pairSrv.create = 429;
+  await u.click('#cPair');
+  ok(await until(async () => (await txt('cError')) === 'Demasiadas peticiones. Espera unos minutos.'), '429: mensaje del servidor');
+  ok(await vis('cPairIdle') && !(await dis('cPair')), '429: se puede reintentar');
+  await shot('perfil-emparejamiento-429');
+
+  pairSrv.create = 201; pairSrv.claim = 202;
+  await u.click('#cPair');
+  ok(await until(() => vis('cPairWait')), 'otra vez esperando');
+  pairSrv.claim = 200; // el usuario confirma en la web
+  ok(await until(() => vis('cLinked'), 8000) && (await txt('cHint')) === '••••••••WXYZ', 'confirmado: Perfil vinculado con el código recibido');
+  ok(await until(async () => (await txt('cLast')) === 'Todavía no hay ninguna copia en la nube.'), 'confirmado: estado de la copia');
+  const saved = fs.readFileSync(path.join(T.userData, 'cloud-code.json'), 'utf8');
+  ok(!saved.includes(SECRET) && (!saved.includes(COPY) || !require('electron').safeStorage.isEncryptionAvailable()), 'confirmado: código cifrado y sin secret');
+  await u.click('#cUnlink');
+  ok(await until(() => vis('cUnlinked')), 'desvincular tras emparejar');
 
   // código guardado que luego el servidor rechaza: se sigue viendo vinculado (para poder desvincularlo) con el mensaje
   await u.setVal('#cCode', COPY);

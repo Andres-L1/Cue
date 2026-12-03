@@ -3,7 +3,7 @@
 const assert = require('assert');
 const os = require('os'), fs = require('fs'), path = require('path');
 const { seal, open } = require('../src/cloud-crypto');
-const { createCloudBackup, createBackupCode, MSG } = require('../src/cloud-backup');
+const { createCloudBackup, createBackupCode, createPairing, MSG } = require('../src/cloud-backup');
 const crmStore = require('../src/tools/crm/store');
 const torneosStore = require('../src/tools/torneos/store');
 const segStore = require('../src/tools/seguimiento/store');
@@ -258,6 +258,110 @@ const client = (s, srv, extra = {}) => createCloudBackup({ token: () => COPY_COD
     const plainFile = path.join(dir, 'plain.json');
     createBackupCode({ file: plainFile, safeStorage: null }).link(COPY_CODE);
     assert.strictEqual(createBackupCode({ file: plainFile, safeStorage: null }).get(), COPY_CODE);
+  }
+
+  // ---- emparejamiento: POST /pair, sondeo de /pair/claim, guardado por el mismo camino que un código pegado ----
+  {
+    const SECRET = 'S'.repeat(43), PAIR = 'P'.repeat(43), TOKEN = 'T'.repeat(39) + 'PAIR';
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    // claims: respuestas sucesivas de /pair/claim ('net' = fallo de red); pairRes: respuesta de /pair
+    const pairing = ({ claims = [], pairRes, link, max } = {}) => {
+      const t = { calls: [], sent: [], opened: [], linked: [] };
+      const res = (status, body) => ({ ok: status < 300, status, json: async () => body });
+      t.fetch = async (url, o = {}) => {
+        t.calls.push({ url, method: o.method, body: o.body });
+        if (url.endsWith('/api/backup/pair')) {
+          if (pairRes === 'net') throw new Error('offline');
+          return pairRes || res(201, { pair: PAIR, secret: SECRET, check: 'AB2C', url: 'https://chedex.app/copia?pair=' + PAIR, expiresIn: 600 });
+        }
+        const c = claims.length > 1 ? claims.shift() : claims[0] || res(202, { pending: true });
+        if (c === 'net') throw new Error('offline');
+        return c;
+      };
+      t.p = createPairing({
+        fetchFn: t.fetch, every: 5, max, send: (s) => t.sent.push(s), open: (u) => t.opened.push(u),
+        link: link || (async (tok) => { t.linked.push(tok); return { linked: true, hint: tok.slice(-4), backup: null }; }),
+      });
+      t.claims = () => t.calls.filter((c) => c.url.endsWith('/pair/claim'));
+      t.until = async (f) => { for (let i = 0; i < 400 && !f(); i++) await sleep(5); assert.ok(f(), 'condición no alcanzada'); };
+      return t;
+    };
+    const ok = (status, body) => ({ ok: status < 300, status, json: async () => body });
+
+    // pending → pending → done: guarda el token (cifrado, con createBackupCode real) y avisa done
+    {
+      const dir = tmp(), file = path.join(dir, 'cloud-code.json');
+      const fake = { isEncryptionAvailable: () => true, encryptString: (x) => Buffer.from('enc:' + x), decryptString: (b) => b.toString().slice(4) };
+      const code = createBackupCode({ file, safeStorage: fake });
+      const t = pairing({ claims: [ok(202, { pending: true }), 'net', ok(202, { pending: true }), ok(200, { token: TOKEN })], link: async (tok) => { code.link(tok); return { linked: true, hint: code.get().slice(-4), backup: null }; } });
+      await t.p.start();
+      assert.deepStrictEqual(t.sent[0], { state: 'waiting', check: 'AB2C' });
+      assert.deepStrictEqual(t.opened, ['https://chedex.app/copia?pair=' + PAIR], 'abre la página de copia en el navegador');
+      await t.until(() => t.sent.length === 2);
+      assert.deepStrictEqual(t.sent[1], { state: 'done', status: { linked: true, hint: 'PAIR', backup: null } });
+      assert.strictEqual(t.claims().length, 4, 'un corte de red no detiene el sondeo');
+      assert.deepStrictEqual(JSON.parse(t.claims()[0].body), { pair: PAIR, secret: SECRET });
+      assert.strictEqual(code.get(), TOKEN);
+      const raw = fs.readFileSync(file, 'utf8');
+      assert.ok(!raw.includes(TOKEN) && !raw.includes(SECRET) && JSON.parse(raw).enc === true, 'token cifrado; el secret no se guarda');
+      assert.ok(!JSON.stringify(t.sent).includes(SECRET) && !JSON.stringify(t.sent).includes(TOKEN), 'ni secret ni token salen hacia el renderer');
+      assert.ok(!fs.readdirSync(dir).some((f) => fs.readFileSync(path.join(dir, f), 'utf8').includes(SECRET)), 'el secret no se persiste');
+      await sleep(30);
+      assert.strictEqual(t.claims().length, 4, 'tras done no se sigue sondeando');
+    }
+    // token rechazado al guardar (formato o 401 del servidor): error con el mensaje
+    {
+      const t = pairing({ claims: [ok(200, { token: 'corto' })], link: async (tok) => createBackupCode({ file: path.join(tmp(), 'c.json'), safeStorage: null }).link(tok) });
+      await t.p.start();
+      await t.until(() => t.sent.length === 2);
+      assert.strictEqual(t.sent[1].state, 'error'); assert.ok(/43 caracteres/.test(t.sent[1].message));
+    }
+    // 410 → expired; tiempo máximo agotado → expired sin más peticiones
+    {
+      const t = pairing({ claims: [ok(410, { error: 'Caducado' })] });
+      await t.p.start();
+      await t.until(() => t.sent.length === 2);
+      assert.deepStrictEqual(t.sent[1], { state: 'expired' });
+      const t2 = pairing({ max: 20 });
+      await t2.p.start();
+      await t2.until(() => t2.sent.length === 2);
+      assert.deepStrictEqual(t2.sent[1], { state: 'expired' });
+      const n = t2.claims().length; await sleep(30);
+      assert.strictEqual(t2.claims().length, n, 'caducado: deja de sondear');
+    }
+    // 429 al crear y al sondear, 404 y red al crear: error con el mensaje del servidor (o el propio)
+    {
+      const t = pairing({ pairRes: ok(429, { error: 'Demasiadas peticiones. Espera unos minutos.' }) });
+      await t.p.start();
+      assert.deepStrictEqual(t.sent, [{ state: 'error', message: 'Demasiadas peticiones. Espera unos minutos.' }]);
+      assert.strictEqual(t.opened.length + t.claims().length, 0, '429: no abre el navegador ni sondea');
+      const t2 = pairing({ claims: [ok(429, { error: 'Demasiadas peticiones.' })] });
+      await t2.p.start(); await t2.until(() => t2.sent.length === 2);
+      assert.deepStrictEqual(t2.sent[1], { state: 'error', message: 'Demasiadas peticiones.' });
+      const t3 = pairing({ claims: [ok(404, {})] });
+      await t3.p.start(); await t3.until(() => t3.sent.length === 2);
+      assert.strictEqual(t3.sent[1].state, 'error'); assert.ok(t3.sent[1].message);
+      const t4 = pairing({ pairRes: 'net' });
+      await t4.p.start();
+      assert.deepStrictEqual(t4.sent, [{ state: 'error', message: MSG.network }]);
+      // respuesta con url ajena: solo se abre la página de copia de Chedex
+      const t5 = pairing({ pairRes: ok(201, { pair: PAIR, secret: SECRET, check: 'AB2C', url: 'file:///C:/malo.exe', expiresIn: 600 }) });
+      await t5.p.start(); t5.p.cancel();
+      assert.deepStrictEqual(t5.opened, ['https://chedex.app/copia?pair=' + PAIR]);
+    }
+    // cancelar detiene el sondeo y no se avisa nada más; volver a empezar crea otro emparejamiento
+    {
+      const t = pairing();
+      await t.p.start();
+      await t.until(() => t.claims().length >= 2);
+      t.p.cancel();
+      const n = t.claims().length; await sleep(40);
+      assert.strictEqual(t.claims().length, n, 'cancelar para el sondeo');
+      assert.strictEqual(t.sent.length, 1, 'tras cancelar no hay más avisos');
+      await t.p.start();
+      assert.strictEqual(t.calls.filter((c) => c.url.endsWith('/api/backup/pair')).length, 2);
+      t.p.cancel();
+    }
   }
 
   console.log('cloud-backup: OK');

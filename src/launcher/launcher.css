@@ -110,6 +110,7 @@ h1 { margin: 6px 0 0; font-weight: 800; font-size: clamp(36px, 4.6vw, 60px); lin
 .cloud { align-self: stretch; justify-content: center; gap: 10px; max-height: 100%; overflow-y: auto; padding-right: 4px; }
 .cloud .cta { margin-top: 4px; gap: 14px; }
 .cloud-code { gap: 8px; }
+.copia-check { margin: 0; font: 700 40px var(--mono); letter-spacing: .3em; color: var(--text); }
 .cloud-last { color: var(--text); font-size: 14px; }
 .cloud-warn { margin: 0; padding: 10px 12px; border-left: 3px solid var(--orange); background: var(--panel); border-radius: 8px; font-size: 13px; line-height: 1.5; color: #d8d7d1; }
 #cPass2[hidden], #cPass2Label[hidden], #cNote[hidden] { display: none; }

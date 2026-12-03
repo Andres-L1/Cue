@@ -83,11 +83,20 @@
           <p class="eyebrow"><i></i><span id="cTitle">Copia en la nube</span></p>
           <p class="desc">Sube CRM, Torneos y Seguimiento cifrados con una contraseña que solo tú conoces y recupéralos en otro dispositivo.</p>
           <div id="cUnlinked" class="copy cloud-code" hidden>
-            <label class="gate-label" for="cCode">Código de copia</label>
-            <input id="cCode" class="gate-input" type="text" autocomplete="off" spellcheck="false" placeholder="Pega aquí tu código de copia">
-            <div class="cta">
-              <button id="cLink" class="btn" type="button">Vincular</button>
-              <button id="cSite" class="gate-link" type="button">Genera tu código en chedex.app/copia</button>
+            <div id="cPairIdle" class="copy cloud-code">
+              <div class="cta"><button id="cPair" class="btn" type="button">Generar código de copia</button></div>
+              <label class="gate-label" for="cCode">¿Ya tienes un código? Pégalo aquí</label>
+              <input id="cCode" class="gate-input" type="text" autocomplete="off" spellcheck="false" placeholder="Código de copia">
+              <div class="cta">
+                <button id="cLink" class="btn" type="button">Vincular</button>
+                <button id="cSite" class="gate-link" type="button">chedex.app/copia</button>
+              </div>
+            </div>
+            <div id="cPairWait" class="copy cloud-code" role="status" aria-live="polite" hidden>
+              <p class="desc">Inicia sesión con Lichess en el navegador y confirma este código:</p>
+              <p id="cCheck" class="copia-check"></p>
+              <p class="desc">Esperando confirmación…</p>
+              <div class="cta"><button id="cPairCancel" class="gate-link" type="button">Cancelar</button></div>
             </div>
           </div>
           <div id="cLinked" class="copy cloud-code" hidden>

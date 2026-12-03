@@ -213,6 +213,21 @@
   $('cLink').addEventListener('click', cloudLink);
   $('cCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); cloudLink(); } });
   $('cSite').addEventListener('click', () => cloud.openSite());
+  // Generar el código desde el Perfil: el main abre chedex.app/copia, sondea y avisa por onPair (el secret no llega aquí).
+  const pairWait = (on) => { $('cPairIdle').hidden = on; $('cPairWait').hidden = !on; };
+  const PAIR = {
+    waiting: (s) => { $('cCheck').textContent = s.check; pairWait(true); },
+    done: (s) => { pairWait(false); cloudMsg('', 'Código de copia vinculado.'); cloudSet(s.status); },
+    expired: () => { pairWait(false); cloudMsg('El emparejamiento ha caducado. Vuelve a intentarlo.'); },
+    error: (s) => { pairWait(false); cloudMsg(s.message); },
+  };
+  cloud.onPair((s) => { $('cPair').disabled = false; (PAIR[s && s.state] || PAIR.error)(s || {}); });
+  $('cPair').addEventListener('click', async () => {
+    $('cPair').disabled = true; cloudMsg('');
+    const r = await cloud.pairStart().catch(() => ({ ok: false, error: 'No se ha podido conectar con Chedex. Inténtalo de nuevo.' }));
+    if (!r.ok) { $('cPair').disabled = false; cloudMsg(r.error); }
+  });
+  $('cPairCancel').addEventListener('click', () => { cloud.pairCancel(); pairWait(false); $('cPair').disabled = false; });
   $('cUnlink').addEventListener('click', async () => {
     if (!window.confirm('¿Desvincular el código de copia de este PC? La copia de la nube no se borra y el launcher sigue vinculado.')) return;
     const r = await cloud.unlink();

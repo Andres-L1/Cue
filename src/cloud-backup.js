@@ -158,4 +158,51 @@ function createBackupCode({ file, safeStorage }) {
   };
 }
 
-module.exports = { createCloudBackup, createBackupCode, anyToolOpen, MSG, API, SITE };
+// Emparejamiento (generar el código de copia desde el Perfil): POST /pair, el usuario confirma en chedex.app/copia con su
+// sesión de Lichess y aquí se sondea POST /pair/claim hasta recibir el código. El secret solo vive en este cierre: nunca se
+// envía al renderer (send) ni se registra. link(token) guarda el código igual que uno pegado. Estados: waiting {check},
+// done {status}, expired, error {message}.
+function createPairing({ fetchFn = fetch, open, link, send, every = 3000, max = 600000 }) {
+  let run = 0, timer = null; // run: ronda actual; cancelar o volver a empezar invalida la anterior
+  const cancel = () => { run++; clearTimeout(timer); timer = null; };
+  const post = async (sub, body) => {
+    const r = await fetchFn(API + sub, {
+      method: 'POST', signal: AbortSignal.timeout(20000),
+      ...(body ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}),
+    });
+    return { status: r.status, j: await r.json().catch(() => ({})) };
+  };
+  const err = (j, fallback) => ({ state: 'error', message: (j && typeof j.error === 'string' && j.error) || fallback });
+
+  async function start() {
+    cancel();
+    const id = run, live = () => id === run;
+    let res;
+    try { res = await post('/pair'); } catch { if (live()) send({ state: 'error', message: MSG.network }); return; }
+    if (!live()) return;
+    const { pair, secret, check, url, expiresIn } = res.j || {};
+    if (res.status !== 201 || !CODE_RE.test(pair || '') || !CODE_RE.test(secret || '') || typeof check !== 'string') {
+      return send(err(res.j, 'Chedex no ha podido generar el código. Inténtalo más tarde.'));
+    }
+    const until = Date.now() + Math.min(max, (Number(expiresIn) || 600) * 1000);
+    send({ state: 'waiting', check });
+    // solo se abre la página de copia de Chedex (una respuesta rara no puede abrir otra cosa en el sistema)
+    open(typeof url === 'string' && url.startsWith(SITE + '?') ? url : `${SITE}?pair=${pair}`);
+    const tick = async () => {
+      if (!live()) return;
+      if (Date.now() >= until) { cancel(); return send({ state: 'expired' }); }
+      let r;
+      try { r = await post('/pair/claim', { pair, secret }); } catch { r = null; } // corte de red: se sigue sondeando
+      if (!live()) return;
+      if (!r || r.status === 202) { timer = setTimeout(tick, every); return; }
+      cancel();
+      if (r.status === 410) return send({ state: 'expired' });
+      if (r.status !== 200) return send(err(r.j, r.status === 404 ? 'El emparejamiento ya no existe. Vuelve a intentarlo.' : 'Chedex no ha podido completar la operación. Inténtalo más tarde.'));
+      try { send({ state: 'done', status: await link(r.j && r.j.token) }); } catch (e) { send({ state: 'error', message: e.message }); }
+    };
+    timer = setTimeout(tick, every);
+  }
+  return { start, cancel };
+}
+
+module.exports = { createCloudBackup, createBackupCode, createPairing, anyToolOpen, MSG, API, SITE };

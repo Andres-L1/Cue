@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld('launcher', {
     link: (code) => ipcRenderer.invoke('cloud:link', { code }),
     unlink: () => ipcRenderer.invoke('cloud:unlink'),
     openSite: () => ipcRenderer.invoke('cloud:site'),
+    pairStart: () => ipcRenderer.invoke('cloud:pairStart'),
+    pairCancel: () => ipcRenderer.invoke('cloud:pairCancel'),
+    onPair: (cb) => ipcRenderer.on('cloud:pair', (_e, s) => cb(s)),
   },
   access: {
     status: () => ipcRenderer.invoke('access:status'),

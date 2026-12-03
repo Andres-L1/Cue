@@ -3,7 +3,7 @@ const path = require('path');
 const tools = require('./src/tools');
 const { setupUpdater } = require('./src/updater');
 const { createAccess, SITE_URL } = require('./src/access');
-const { createCloudBackup, createBackupCode, anyToolOpen, SITE: COPY_SITE } = require('./src/cloud-backup');
+const { createCloudBackup, createBackupCode, createPairing, anyToolOpen, SITE: COPY_SITE } = require('./src/cloud-backup');
 
 let launcherWin = null;
 let access = null;
@@ -69,12 +69,21 @@ app.whenReady().then(() => {
   });
   cloudHandle('cloud:status', () => cloud.status());
   // Solo se queda guardado un código que el servidor acepta (401 o sin red → no se guarda).
-  cloudHandle('cloud:link', async (a) => {
-    backupCode.link(a.code);
+  const linkCode = async (code) => {
+    backupCode.link(code);
     const s = await cloud.status();
     if (s.error) { backupCode.unlink(); throw Object.assign(new Error(s.error), { code: s.code }); }
     return s;
+  };
+  cloudHandle('cloud:link', (a) => linkCode(a.code));
+  // Generar el código desde el Perfil: el código recibido se guarda por el mismo camino que uno pegado.
+  const pairing = createPairing({
+    open: (u) => shell.openExternal(u),
+    link: linkCode,
+    send: (s) => { if (launcherWin && !launcherWin.isDestroyed()) launcherWin.webContents.send('cloud:pair', s); },
   });
+  cloudHandle('cloud:pairStart', () => { pairing.start(); return {}; });
+  cloudHandle('cloud:pairCancel', () => { pairing.cancel(); return {}; });
   cloudHandle('cloud:unlink', () => { backupCode.unlink(); return {}; });
   ipcMain.handle('cloud:site', () => shell.openExternal(COPY_SITE));
   cloudHandle('cloud:upload', (a) => cloud.upload({ password: a.password, repeat: a.repeat, force: a.force === true }));
