@@ -1,18 +1,23 @@
 // Copia cifrada en la nube (proceso principal, sin Electron para probarlo con node).
 // Paquete en claro { v: 1, createdAt, device: 'pc', app, tools: { crm, torneos, seguimiento } } con el texto de copia de cada
-// herramienta; se cifra con cloud-crypto y se guarda en chedex.app/api/backup con el código del launcher como Bearer.
-// La contraseña y el código nunca salen de aquí salvo hacia chedex.app (el código) y no se registran.
+// herramienta; se cifra con cloud-crypto y se guarda en chedex.app/api/backup con el código de copia (chedex.app/copia) como Bearer.
+// El código de copia es independiente del código del launcher. La contraseña y el código nunca salen de aquí salvo hacia
+// chedex.app (el código) y no se registran.
 const fs = require('fs');
+const path = require('path');
 const { seal, open } = require('./cloud-crypto');
 
 const API = 'https://chedex.app/api/backup';
+const SITE = 'https://chedex.app/copia';
+const CODE_RE = /^[A-Za-z0-9_-]{43}$/;
 const TOOLS = [['crm', 'CRM'], ['torneos', 'Torneos'], ['seguimiento', 'Seguimiento']];
 const MAX_SIZE = 10485760;
 const MSG = {
   toolsOpen: 'Cierra las herramientas antes de descargar la copia',
   replace: 'Esta contraseña no abre tu copia actual. ¿Sustituirla de todos modos?',
-  code: 'El código del launcher no es válido. Vincula el launcher con un código nuevo de chedex.app/launcher; tus datos no se han tocado.',
-  noToken: 'Vincula el launcher con tu código de chedex.app/launcher para usar la copia en la nube.',
+  code: 'El código de copia no es válido. Genera uno nuevo en chedex.app/copia y vincúlalo; tus datos no se han tocado.',
+  noToken: 'Vincula tu código de copia para usar la copia en la nube',
+  badCode: 'El código de copia no es válido: debe tener 43 caracteres (letras, números, - y _). Cópialo de chedex.app/copia.',
   network: 'No se ha podido conectar con Chedex. Inténtalo de nuevo.',
   none: 'No hay ninguna copia en la nube.',
 };
@@ -38,7 +43,7 @@ function createCloudBackup({ token, stores, version, toolsOpen = () => false, fe
     } catch { throw fail(MSG.network, 'NETWORK'); }
     const j = await r.json().catch(() => ({}));
     if (r.ok) return j;
-    if (r.status === 401) throw fail(MSG.code, 'UNAUTHORIZED');
+    if (r.status === 401) throw fail((j && j.error) || MSG.code, 'UNAUTHORIZED'); // el servidor dice que generes otro en /copia
     if (r.status === 404) return null;
     throw fail((j && j.error) || 'Chedex no ha podido completar la operación. Inténtalo más tarde.', 'HTTP');
   }
@@ -96,7 +101,13 @@ function createCloudBackup({ token, stores, version, toolsOpen = () => false, fe
 
   return {
     collect, apply,
-    status: async () => ({ backup: await call('GET') }),
+    // Sin código de copia no se llama a la red; al renderer solo van los 4 últimos caracteres del código.
+    // Un fallo (401, sin red) va en error sin perder linked/hint, para que el Perfil siga mostrando el código vinculado.
+    async status() {
+      const t = token();
+      if (!t) return { linked: false, hint: '', backup: null };
+      try { return { linked: true, hint: t.slice(-4), backup: await call('GET') }; } catch (e) { return { linked: true, hint: t.slice(-4), backup: null, error: e.message, code: e.code }; }
+    },
     // repeat solo cuenta la primera vez (sin copia en la nube). force: sustituir aunque la contraseña no abra la copia actual.
     async upload({ password, repeat, force = false } = {}) {
       checkPassword(password);
@@ -123,4 +134,28 @@ function createCloudBackup({ token, stores, version, toolsOpen = () => false, fe
   };
 }
 
-module.exports = { createCloudBackup, anyToolOpen, MSG, API };
+// Código de copia guardado aparte del del launcher (otro archivo), cifrado con safeStorage como access.js si el sistema lo permite.
+function createBackupCode({ file, safeStorage }) {
+  let code = '';
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    code = raw.code || '';
+    if (raw.enc && code) code = safeStorage.decryptString(Buffer.from(code, 'base64'));
+  } catch { code = ''; }
+  const persist = () => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const enc = !!(code && safeStorage && safeStorage.isEncryptionAvailable());
+    fs.writeFileSync(file, JSON.stringify({ code: enc ? safeStorage.encryptString(code).toString('base64') : code, enc }));
+  };
+  return {
+    get: () => code, // solo para el proceso principal: nunca se pasa por IPC
+    link(value) {
+      const v = String(value || '').trim();
+      if (!CODE_RE.test(v)) throw fail(MSG.badCode, 'BAD_CODE');
+      code = v; persist();
+    },
+    unlink() { code = ''; persist(); },
+  };
+}
+
+module.exports = { createCloudBackup, createBackupCode, anyToolOpen, MSG, API, SITE };

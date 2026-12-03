@@ -12,6 +12,9 @@ contextBridge.exposeInMainWorld('launcher', {
     upload: (o) => ipcRenderer.invoke('cloud:upload', o),
     download: (o) => ipcRenderer.invoke('cloud:download', o),
     remove: () => ipcRenderer.invoke('cloud:delete'),
+    link: (code) => ipcRenderer.invoke('cloud:link', { code }),
+    unlink: () => ipcRenderer.invoke('cloud:unlink'),
+    openSite: () => ipcRenderer.invoke('cloud:site'),
   },
   access: {
     status: () => ipcRenderer.invoke('access:status'),

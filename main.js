@@ -3,7 +3,7 @@ const path = require('path');
 const tools = require('./src/tools');
 const { setupUpdater } = require('./src/updater');
 const { createAccess, SITE_URL } = require('./src/access');
-const { createCloudBackup, anyToolOpen } = require('./src/cloud-backup');
+const { createCloudBackup, createBackupCode, anyToolOpen, SITE: COPY_SITE } = require('./src/cloud-backup');
 
 let launcherWin = null;
 let access = null;
@@ -52,8 +52,9 @@ app.whenReady().then(() => {
   ipcMain.handle('access:site', () => shell.openExternal(SITE_URL));
   // Copia en la nube: mismos archivos que las herramientas; solo responde a la ventana del launcher.
   const data = (id) => path.join(app.getPath('userData'), id);
+  const backupCode = createBackupCode({ file: path.join(app.getPath('userData'), 'cloud-code.json'), safeStorage });
   const cloud = createCloudBackup({
-    token: () => access.bearer(),
+    token: backupCode.get,
     stores: {
       crm: require('./src/tools/crm/store').createStore(data('crm')),
       torneos: require('./src/tools/torneos/store').createStore(data('torneos')),
@@ -67,6 +68,15 @@ app.whenReady().then(() => {
     try { return { ok: true, ...(await fn(arg && typeof arg === 'object' ? arg : {})) }; } catch (err) { return { ok: false, error: err.message, code: err.code }; }
   });
   cloudHandle('cloud:status', () => cloud.status());
+  // Solo se queda guardado un código que el servidor acepta (401 o sin red → no se guarda).
+  cloudHandle('cloud:link', async (a) => {
+    backupCode.link(a.code);
+    const s = await cloud.status();
+    if (s.error) { backupCode.unlink(); throw Object.assign(new Error(s.error), { code: s.code }); }
+    return s;
+  });
+  cloudHandle('cloud:unlink', () => { backupCode.unlink(); return {}; });
+  ipcMain.handle('cloud:site', () => shell.openExternal(COPY_SITE));
   cloudHandle('cloud:upload', (a) => cloud.upload({ password: a.password, repeat: a.repeat, force: a.force === true }));
   cloudHandle('cloud:download', (a) => cloud.download({ password: a.password }));
   cloudHandle('cloud:delete', () => cloud.remove());

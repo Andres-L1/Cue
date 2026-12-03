@@ -3,7 +3,7 @@
 const assert = require('assert');
 const os = require('os'), fs = require('fs'), path = require('path');
 const { seal, open } = require('../src/cloud-crypto');
-const { createCloudBackup, MSG } = require('../src/cloud-backup');
+const { createCloudBackup, createBackupCode, MSG } = require('../src/cloud-backup');
 const crmStore = require('../src/tools/crm/store');
 const torneosStore = require('../src/tools/torneos/store');
 const segStore = require('../src/tools/seguimiento/store');
@@ -42,7 +42,8 @@ function fakeServer() {
   };
   return srv;
 }
-const client = (s, srv, extra = {}) => createCloudBackup({ token: () => 'T'.repeat(43), stores: s, version: '1.7.1', fetchFn: srv.fetch, iter: ITER, ...extra });
+const COPY_CODE = 'C'.repeat(39) + 'WXYZ'; // código de copia de chedex.app/copia (no el del launcher)
+const client = (s, srv, extra = {}) => createCloudBackup({ token: () => COPY_CODE, stores: s, version: '1.7.1', fetchFn: srv.fetch, iter: ITER, ...extra });
 
 (async () => {
   // ---- cifrado: el fixture de la app se abre aquí ----
@@ -81,11 +82,11 @@ const client = (s, srv, extra = {}) => createCloudBackup({ token: () => 'T'.repe
     assert.deepStrictEqual(Object.keys(plain.tools), ['crm', 'torneos', 'seguimiento']);
     assert.ok(!('cache' in JSON.parse(plain.tools.seguimiento)), 'Seguimiento sin caché');
 
-    assert.deepStrictEqual(await ca.status(), { backup: null });
+    assert.deepStrictEqual(await ca.status(), { linked: true, hint: 'WXYZ', backup: null }, 'al renderer solo los 4 últimos');
     await assert.rejects(ca.upload({ password: 'corta', repeat: 'corta' }), /al menos 6 caracteres/);
     await assert.rejects(ca.upload({ password: PASS, repeat: PASS + 'x' }), /no coinciden/, 'la primera vez se pide dos veces');
     await ca.upload({ password: PASS, repeat: PASS });
-    assert.strictEqual(srv.calls.at(-1).auth, 'Bearer ' + 'T'.repeat(43));
+    assert.strictEqual(srv.calls.at(-1).auth, 'Bearer ' + COPY_CODE, 'Bearer con el código de copia');
     assert.strictEqual(srv.backup.device, 'pc');
     assert.ok(!srv.backup.envelope.includes('Ana'), 'el servidor no ve los datos');
     assert.strictEqual((await ca.status()).backup.device, 'pc');
@@ -142,21 +143,30 @@ const client = (s, srv, extra = {}) => createCloudBackup({ token: () => 'T'.repe
     assert.deepStrictEqual(b.crm.get().students.map((s) => s.name), ['Queda']);
   }
 
-  // ---- 401: código no válido, los datos se conservan; sin red: error claro ----
+  // ---- 401: se muestra el mensaje del servidor (genera otro en /copia), los datos se conservan; sin red: error claro ----
   {
     const srv = fakeServer();
     const dir = tmp(), s = stores(dir); seed(s);
     srv.status = 401;
     const c = client(s, srv);
     const before = files(dir);
-    for (const p of [c.status(), c.upload({ password: PASS, repeat: PASS }), c.download({ password: PASS }), c.remove()]) {
-      await assert.rejects(p, (e) => e.code === 'UNAUTHORIZED' && /código del launcher no es válido/.test(e.message));
+    assert.deepStrictEqual(await c.status(), { linked: true, hint: 'WXYZ', backup: null, error: 'El código de copia no es válido.', code: 'UNAUTHORIZED' }, 'status conserva linked/hint con el error');
+    for (const p of [c.upload({ password: PASS, repeat: PASS }), c.download({ password: PASS }), c.remove()]) {
+      await assert.rejects(p, (e) => e.code === 'UNAUTHORIZED' && e.message === 'El código de copia no es válido.');
     }
     assert.deepStrictEqual(files(dir), before, '401 conserva los datos');
     const off = client(s, { fetch: async () => { throw new Error('red'); } });
-    await assert.rejects(off.status(), /No se ha podido conectar/);
+    assert.match((await off.status()).error, /No se ha podido conectar/);
+    // 401 sin mensaje del servidor: texto propio que remite a chedex.app/copia
+    const bare = client(s, { fetch: async () => ({ ok: false, status: 401, json: async () => ({}) }) });
+    await assert.rejects(bare.remove(), (e) => e.code === 'UNAUTHORIZED' && e.message === MSG.code && /chedex\.app\/copia/.test(e.message));
+    // sin código de copia: status no llama a la red y el resto se rechaza con NO_TOKEN
+    srv.calls.length = 0;
     const unlinked = client(s, srv, { token: () => '' });
-    await assert.rejects(unlinked.status(), (e) => e.code === 'NO_TOKEN');
+    assert.deepStrictEqual(await unlinked.status(), { linked: false, hint: '', backup: null });
+    assert.strictEqual(srv.calls.length, 0, 'sin código no hay petición');
+    await assert.rejects(unlinked.upload({ password: PASS, repeat: PASS }), (e) => e.code === 'NO_TOKEN' && e.message === MSG.noToken);
+    await assert.rejects(unlinked.download({ password: PASS }), (e) => e.code === 'NO_TOKEN');
   }
 
   // ---- collect relee el disco: cambios hechos por la herramienta (otra instancia del store) se suben ----
@@ -215,6 +225,39 @@ const client = (s, srv, extra = {}) => createCloudBackup({ token: () => 'T'.repe
     const seg = require('../src/tools/seguimiento');
     assert.strictEqual(typeof seg.isBusy, 'function');
     assert.strictEqual(seg.isBusy(), false);
+  }
+
+  // ---- código de copia: vincular/desvincular, formato, cifrado e independiente del código del launcher ----
+  {
+    const dir = tmp(), file = path.join(dir, 'cloud-code.json');
+    const fake = { isEncryptionAvailable: () => true, encryptString: (t) => Buffer.from('enc:' + t), decryptString: (b) => b.toString().slice(4) };
+    const c = createBackupCode({ file, safeStorage: fake });
+    assert.strictEqual(c.get(), '');
+    for (const bad of ['', 'corto', 'C'.repeat(42), 'C'.repeat(44), 'C'.repeat(42) + '=', 'C'.repeat(42) + ' x']) {
+      assert.throws(() => c.link(bad), (e) => e.code === 'BAD_CODE', `rechaza ${JSON.stringify(bad)}`);
+    }
+    assert.ok(!fs.existsSync(file), 'formato inválido no guarda nada');
+    c.link('  ' + COPY_CODE + '\n');
+    assert.strictEqual(c.get(), COPY_CODE);
+    const raw = fs.readFileSync(file, 'utf8');
+    assert.ok(!raw.includes(COPY_CODE) && JSON.parse(raw).enc === true, 'guardado cifrado con safeStorage');
+    assert.strictEqual(createBackupCode({ file, safeStorage: fake }).get(), COPY_CODE, 'sobrevive al reinicio');
+    // desvincular el launcher (access.json) no toca el código de copia, y viceversa
+    const { createAccess } = require('../src/access');
+    const accFile = path.join(dir, 'access.json');
+    const acc = createAccess({ file: accFile, safeStorage: null, fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ username: 'ana' }) }) });
+    assert.strictEqual((await acc.link('L'.repeat(43))).ok, true);
+    acc.unlink();
+    assert.strictEqual(createBackupCode({ file, safeStorage: fake }).get(), COPY_CODE, 'desvincular el launcher no borra el código de copia');
+    await acc.link('L'.repeat(43));
+    c.unlink();
+    assert.strictEqual(c.get(), '');
+    assert.strictEqual(createBackupCode({ file, safeStorage: fake }).get(), '', 'desvinculado tras reiniciar');
+    assert.strictEqual(JSON.parse(fs.readFileSync(accFile, 'utf8')).token, 'L'.repeat(43), 'desvincular la copia no toca el launcher');
+    // sin safeStorage (o no disponible) se guarda igual que el código del launcher
+    const plainFile = path.join(dir, 'plain.json');
+    createBackupCode({ file: plainFile, safeStorage: null }).link(COPY_CODE);
+    assert.strictEqual(createBackupCode({ file: plainFile, safeStorage: null }).get(), COPY_CODE);
   }
 
   console.log('cloud-backup: OK');

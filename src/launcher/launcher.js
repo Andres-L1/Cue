@@ -173,23 +173,53 @@
     btn.disabled = false;
     note.textContent = (UPD[r && r.state] || UPD.error)(r || {});
   });
-  // Copia en la nube: la contraseña no se guarda; el código del launcher se queda en el proceso principal.
+  // Copia en la nube: la contraseña no se guarda; el código de copia (distinto del del launcher) se queda en el proceso principal.
   const cloud = window.launcher.cloud;
   let cloudBackup = null; // metadatos de la copia actual (null = no hay)
+  let cloudLinked = false, cloudHint = '', cloudUnknown = false; // cloudUnknown: no se pudo consultar la copia
   const when = (b) => `${new Date(b.createdAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })} · ${b.device === 'pc' ? 'PC' : 'móvil'}${b.app ? ` (v${b.app})` : ''}`;
   function cloudMsg(error, note) {
     $('cError').textContent = error || ''; $('cError').hidden = !error;
     $('cNote').textContent = note || ''; $('cNote').hidden = !note;
   }
   function cloudRender() {
-    $('cLast').textContent = cloudBackup ? `Última copia: ${when(cloudBackup)}` : 'Todavía no hay ninguna copia en la nube.';
-    $('cPass2').hidden = $('cPass2Label').hidden = Boolean(cloudBackup); // la primera vez se pide dos veces
-    $('cDownload').disabled = $('cDelete').disabled = !cloudBackup;
+    $('cUnlinked').hidden = cloudLinked;
+    $('cLinked').hidden = !cloudLinked;
+    $('cHint').textContent = '••••••••' + cloudHint;
+    $('cLast').textContent = !cloudLinked ? 'Vincula tu código de copia para usar la copia en la nube'
+      : cloudUnknown ? '' : cloudBackup ? `Última copia: ${when(cloudBackup)}` : 'Todavía no hay ninguna copia en la nube.';
+    $('cPass2').hidden = $('cPass2Label').hidden = !cloudLinked || Boolean(cloudBackup); // la primera vez se pide dos veces
+    $('cUpload').disabled = !cloudLinked;
+    $('cDownload').disabled = $('cDelete').disabled = !cloudLinked || !cloudBackup;
   }
   async function cloudStatus() {
     const r = await cloud.status().catch(() => ({ ok: false, error: 'No se ha podido conectar con Chedex. Inténtalo de nuevo.' }));
-    if (r.ok) { cloudBackup = r.backup; cloudRender(); } else { $('cLast').textContent = ''; cloudMsg(r.error); }
+    if (r.ok) cloudSet(r); else { $('cLast').textContent = ''; cloudMsg(r.error); }
   }
+  function cloudSet(r) {
+    cloudLinked = r.linked; cloudHint = r.hint || ''; cloudBackup = r.backup; cloudUnknown = Boolean(r.error);
+    cloudRender();
+    if (r.error) cloudMsg(r.error); // p. ej. 401: el servidor dice que generes otro código en chedex.app/copia
+  }
+  async function cloudLink() {
+    $('cLink').disabled = true;
+    const r = await cloud.link($('cCode').value).catch(() => ({ ok: false, error: 'No se ha podido guardar el código.' }));
+    $('cLink').disabled = false;
+    if (!r.ok) return cloudMsg(r.error);
+    $('cCode').value = '';
+    cloudMsg('', 'Código de copia vinculado.');
+    cloudSet(r);
+  }
+  $('cLink').addEventListener('click', cloudLink);
+  $('cCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); cloudLink(); } });
+  $('cSite').addEventListener('click', () => cloud.openSite());
+  $('cUnlink').addEventListener('click', async () => {
+    if (!window.confirm('¿Desvincular el código de copia de este PC? La copia de la nube no se borra y el launcher sigue vinculado.')) return;
+    const r = await cloud.unlink();
+    if (!r.ok) return cloudMsg(r.error);
+    cloudSet({ linked: false, hint: '', backup: null });
+    cloudMsg('', 'Código de copia desvinculado.');
+  });
   async function cloudBusy(note, fn) {
     const btns = ['cUpload', 'cDownload', 'cDelete'].map($);
     btns.forEach((b) => { b.disabled = true; });

@@ -82,6 +82,18 @@
         <form id="cloud" class="copy cloud" aria-labelledby="cTitle" hidden>
           <p class="eyebrow"><i></i><span id="cTitle">Copia en la nube</span></p>
           <p class="desc">Sube CRM, Torneos y Seguimiento cifrados con una contraseña que solo tú conoces y recupéralos en otro dispositivo.</p>
+          <div id="cUnlinked" class="copy cloud-code" hidden>
+            <label class="gate-label" for="cCode">Código de copia</label>
+            <input id="cCode" class="gate-input" type="text" autocomplete="off" spellcheck="false" placeholder="Pega aquí tu código de copia">
+            <div class="cta">
+              <button id="cLink" class="btn" type="button">Vincular</button>
+              <button id="cSite" class="gate-link" type="button">Genera tu código en chedex.app/copia</button>
+            </div>
+          </div>
+          <div id="cLinked" class="copy cloud-code" hidden>
+            <p class="gate-label">Código de copia</p>
+            <div class="cta"><span id="cHint" class="desc code-hint"></span> <button id="cUnlink" class="gate-link" type="button">Desvincular</button></div>
+          </div>
           <p id="cLast" class="desc cloud-last" role="status" aria-live="polite"></p>
           <label class="gate-label" for="cPass">Contraseña de copia</label>
           <input id="cPass" class="gate-input" type="password" autocomplete="off" placeholder="Mínimo 6 caracteres">
