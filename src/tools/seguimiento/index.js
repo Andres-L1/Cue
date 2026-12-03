@@ -12,6 +12,7 @@ const report = require('../../shared/pdf'); // toPdf común
 // Lichess se consulta solo desde este proceso (fetch de Node), de una en una.
 const PARTITION = 'seguimiento';
 const PAUSE = 1000; // entre alumnos, para no cargar a Lichess
+const FLUSH = 10; // alumnos descargados por cada escritura de seguimiento.json
 let win = null;
 let store = null;
 let busy = false;
@@ -37,18 +38,27 @@ const setupIpc = once(() => {
     busy = true;
     const errors = {};
     const send = (o) => { if (win && !win.isDestroyed()) win.webContents.send('seguimiento:progress', { total: targets.length, ...o }); };
+    // Se guarda cada FLUSH alumnos y al final (también si algo corta el bucle), no una escritura completa por alumno.
+    let pending = {};
+    const flush = () => {
+      const ids = Object.keys(pending);
+      if (!ids.length) return;
+      try { store.setCaches(pending); } catch (err) { for (const id of ids) errors[id] = err.message; }
+      pending = {};
+    };
     try {
       for (let i = 0; i < targets.length; i++) {
         const p = targets[i];
         send({ done: i, id: p.id, name: p.name });
         try {
           const r = await S.fetchLichess(p.lichess);
-          store.setCache(p.id, { username: p.lichess, fetchedAt: new Date().toISOString(), history: r.history, user: { perfs: r.user.perfs } });
+          pending[p.id] = { username: p.lichess, fetchedAt: new Date().toISOString(), history: r.history, user: { perfs: r.user.perfs } };
         } catch (err) { errors[p.id] = err.message; }
+        if (Object.keys(pending).length >= FLUSH) flush();
         if (i < targets.length - 1) await wait(PAUSE);
       }
       send({ done: targets.length });
-    } finally { busy = false; }
+    } finally { flush(); busy = false; }
     return state({ errors, refreshed: targets.length });
   });
 

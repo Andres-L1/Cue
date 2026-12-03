@@ -48,8 +48,12 @@ function parseBackup(text) {
 
 // Alumnos del CRM (con el usuario puesto aquí si lo hay) + manuales. La caché solo vale si es del usuario actual
 // y se da con la modalidad 'general' calculada (en disco no se guarda).
+// withGeneral cuesta (decenas de ms por alumno con historial largo) y se pide en cada IPC: se memoiza por entrada de caché,
+// que es un objeto nuevo en cada descarga (setCache) o lectura del disco.
+const GENERAL = new WeakMap();
+const general = (c) => { if (!GENERAL.has(c)) GENERAL.set(c, withGeneral(c)); return GENERAL.get(c); };
 function listPeople(crm, data) {
-  const cacheFor = (id, u) => { const c = data.cache[id]; return c && u && c.username.toLowerCase() === u.toLowerCase() ? withGeneral(c) : null; };
+  const cacheFor = (id, u) => { const c = data.cache[id]; return c && u && c.username.toLowerCase() === u.toLowerCase() ? general(c) : null; };
   const goal = (id) => (data.goals && Object.hasOwn(data.goals, id) ? data.goals[id] : null);
   const fromCrm = crm.map((s) => { const id = 'crm:' + s.id; const lichess = data.lichess[id] || s.lichess; return { id, name: s.name, lichess, source: 'crm', cache: cacheFor(id, lichess), goal: goal(id) }; });
   const manual = data.manual.map((m) => ({ ...m, source: 'manual', cache: cacheFor(m.id, m.lichess), goal: goal(m.id) }));
@@ -171,9 +175,11 @@ function createStore(dir, { now = () => new Date(), newId = () => crypto.randomU
       const goals = { ...d.goals }; delete goals[String(id)];
       save({ ...d, goals });
     },
-    setCache(id, entry) {
+    setCache(id, entry) { this.setCaches({ [id]: entry }); },
+    // Varias cachés en una sola escritura (el refresco las agrupa: el archivo puede pesar decenas de MB).
+    setCaches(entries) {
       const d = get();
-      save({ ...d, cache: { ...d.cache, [id]: entry } });
+      save({ ...d, cache: { ...d.cache, ...entries } });
     },
   };
 }

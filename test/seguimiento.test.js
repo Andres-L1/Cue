@@ -298,6 +298,26 @@ assert.ok(S.validUser('Lance5500') && S.validUser('a_b-9') && !S.validUser('a') 
   assert.strictEqual(iv.cache.history.general.length, 3);
   assert.ok(!('general' in ws.get().cache['m:w1'].history), 'la caché en memoria no se toca');
   assert.strictEqual(fs.readFileSync(ws.file, 'utf8'), before, 'el archivo no se toca');
+  // General memoizado por entrada de caché: misma respuesta sin recalcular; una descarga nueva lo recalcula.
+  assert.strictEqual(listPeople([], ws.get())[0].cache, iv.cache, 'memoizado');
+  // Varias cachés en una sola escritura (el refresco las agrupa).
+  let k = 0;
+  const mdir = path.join(tmp, 'varias');
+  const ms = createStore(mdir, { newId: () => 'v' + ++k });
+  ms.addManual({ name: 'Iván', lichess: 'ivan_1' }); ms.addManual({ name: 'Eva', lichess: 'eva_2' });
+  let writes = 0;
+  const realRename = fs.renameSync;
+  fs.renameSync = (...a) => { writes++; return realRename(...a); };
+  try {
+    ms.setCaches({ 'm:v1': { username: 'ivan_1', fetchedAt: '2026-11-29T10:00:00Z', history: gIn.history, user: gIn.user }, 'm:v2': { username: 'eva_2', fetchedAt: '2026-11-29T10:00:01Z', history: gIn.history, user: gIn.user } });
+  } finally { fs.renameSync = realRename; }
+  assert.strictEqual(writes, 1, 'una sola escritura');
+  const two = listPeople([], ms.get());
+  assert.ok(two.every((p) => p.cache && p.cache.user.perfs.general), 'las dos con General');
+  ms.setCache('m:v1', { ...ms.get().cache['m:v1'], fetchedAt: '2026-11-30T10:00:00Z' });
+  const again = listPeople([], ms.get());
+  assert.ok(again[0].cache !== two[0].cache && again[0].cache.fetchedAt === '2026-11-30T10:00:00Z' && again[1].cache === two[1].cache, 'solo se recalcula la descarga nueva');
+  assert.deepStrictEqual(Object.keys(createStore(mdir).get().cache).sort(), ['m:v1', 'm:v2'], 'persistido');
   // Objetivo sobre General (start como lo calcula index.js desde person.cache).
   const gStart = S.summary(iv.cache.history.general, iv.cache.user.perfs.general, 0, TODAY).current;
   assert.strictEqual(gStart, 1201);
