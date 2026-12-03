@@ -6,6 +6,7 @@
 //   swissPair(t)               → { pairings: [{ board, white, black|null, bye? }], warnings: [texto] }  siguiente ronda del suizo
 //   roundRobin(playing, { double }) → [[{ white, black|null }], …]       calendario completo de la liga
 //   standings(t)               → [{ rank, id, name, rating, active, points, tiebreaks: { codigo: valor } }]  ya ordenada
+//   seeds(t)                   → ids del cuadro por cabeza de serie (guardada en t.seeds o reconstruida de la ronda 1)
 //   knockoutNext(t)            → emparejamientos de la siguiente ronda del cuadro, o null si ya hay campeón
 //   bracket(t)                 → { rounds: [{ name, matches: [{ white, black, winner }] }], losers?: [...], podium: [ids] }
 //                                (white/black: id, null = por decidir, false = pase directo)
@@ -49,9 +50,39 @@ function standings(t) {
 // (lado false = pase directo, null = por decidir). Se rehace desde la siembra y se le aplican los ganadores de las rondas jugadas.
 const WIN = { '1-0': 'w', '+--': 'w', '0-1': 'b', '--+': 'b' };
 const real = (x) => x != null && x !== false;
+// Siembra del cuadro (ids por cabeza de serie). Se guarda en t.seeds al generar la ronda 1, para que editar
+// un rating o un nombre después no rehaga el cuadro. Sin t.seeds (torneos anteriores) se reconstruye de la ronda 1.
+function seeds(t) {
+  const K = load();
+  const ids = t.players.map((p) => p.id);
+  if (Array.isArray(t.seeds) && t.seeds.length === ids.length && ids.every((id) => t.seeds.includes(id))) return t.seeds.slice();
+  const tpn = K.tpnMap(allPlayers(t));
+  const byRating = ids.slice().sort((a, b) => tpn.get(a) - tpn.get(b));
+  const r1 = t.rounds[0];
+  if (!r1) return byRating;
+  // Ronda 1 = cruces W1 con dos jugadores, en orden de cuadro; blancas = cabeza de serie más alta del cruce.
+  const games = r1.pairings.filter((p) => p.black != null);
+  const n = ids.length;
+  let size = 1;
+  while (size < n) size *= 2;
+  const order = K.seedOrder(size);
+  const out = new Array(n);
+  let g = 0;
+  for (let i = 0; i < size; i += 2) {
+    if (order[i + 1] > n) continue; // pase directo: el cabeza de serie no juega la ronda 1
+    const p = games[g++];
+    if (!p) return byRating;
+    out[order[i] - 1] = p.white; out[order[i + 1] - 1] = p.black;
+  }
+  if (g !== games.length || new Set(out.filter(Boolean)).size !== g * 2 || !out.every((id) => id === undefined || ids.includes(id))) return byRating;
+  // Los pases directos no dejan rastro en la ronda 1: se reparten por rating entre sus plazas.
+  const rest = byRating.filter((id) => !out.includes(id));
+  return Array.from(out, (id) => (id === undefined ? rest.shift() : id));
+}
 function ko(t) {
   const K = load();
-  let br = (t.format === 'doble-ko' ? K.doubleKnockout : K.knockout)(allPlayers(t), { seedBy: 'rating' });
+  const byId = new Map(allPlayers(t).map((p) => [p.id, p]));
+  let br = (t.format === 'doble-ko' ? K.doubleKnockout : K.knockout)(seeds(t).map((id) => byId.get(id)), { seedBy: 'order' });
   if (!br || !Array.isArray(br.matches)) bad();
   for (const r of t.rounds) for (const p of r.pairings) {
     const side = WIN[p.result];
@@ -96,6 +127,7 @@ module.exports = {
     return (Array.isArray(r) ? r : r && Array.isArray(r.rounds) ? r.rounds : bad()).map((x) => pairingsOf(x).map((p) => ({ white: p.white, black: p.black == null ? null : p.black })));
   },
   standings,
+  seeds,
   // Cruces con sus dos jugadores y sin ganador; null si ya hay campeón. Blancas: el lado alto del cuadro.
   knockoutNext: (t) => {
     const br = ko(t);

@@ -292,6 +292,8 @@
     const out = { id: t.id };
     const findPlayer = (pid) => t.players.find((p) => p.id === pid) || fail('Ese jugador ya no existe.');
     const KO_ = KO.includes(t.format);
+    // Cuadro sorteado antes de guardar la siembra: se fija ya, antes de que un cambio de rating o nombre la altere.
+    if (KO_ && t.rounds.length && !Array.isArray(t.seeds) && ctx.engine) t.seeds = ctx.engine.seeds(t);
 
     switch (m.op) {
       case 'update': {
@@ -334,6 +336,7 @@
       }
       case 'removePlayer': {
         const p = findPlayer(m.playerId);
+        if (KO_ && t.rounds.length) fail('El cuadro ya está sorteado: retíralo en lugar de borrarlo.');
         if (t.rounds.some((r) => r.pairings.some((x) => x.white === p.id || x.black === p.id))) fail('Ya ha jugado alguna ronda: retíralo en lugar de borrarlo.');
         t.players = t.players.filter((x) => x !== p);
         break;
@@ -351,6 +354,7 @@
         const left = pending(t);
         if (left) fail(`Faltan ${left === 1 ? '1 resultado' : left + ' resultados'} de la ronda ${t.rounds.length}. Anótalos antes de generar la siguiente.`, 'pendientes');
         const n = t.rounds.length + 1;
+        if (KO_ && n === 1 && ctx.engine) t.seeds = ctx.engine.seeds(t); // siembra fija del cuadro
         const res = nextPairings(t, ctx.engine); // lista o { pairings, warnings } (suizo)
         t.rounds.push(finalize(t, Array.isArray(res) ? res : res.pairings, n));
         // Avisos del motor (p. ej. búsqueda limitada): el emparejamiento es válido; se explica con texto propio.
@@ -371,7 +375,7 @@
       case 'undoRound': {
         if (!t.rounds.length) fail('No hay rondas que deshacer.');
         t.rounds.pop();
-        if (!t.rounds.length) { t.status = 'borrador'; delete t.fixture; }
+        if (!t.rounds.length) { t.status = 'borrador'; delete t.fixture; delete t.seeds; }
         break;
       }
       case 'close': {

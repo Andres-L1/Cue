@@ -166,7 +166,7 @@ let ko = apply(L.empty(), { op: 'create', item: { name: 'Copa', format: 'elimina
 const KO = ko.id;
 ko = apply(ko.data, { op: 'importPlayers', id: KO, text: 'Ana 1800\nBea 1700\nCarla 1600\nDani 1500' }).data;
 const kp = ko.tournaments[0].players.map((p) => p.id);
-const koEngine = { ...E, knockoutNext: (tt) => (tt.rounds.length ? null : [{ white: kp[0], black: kp[3] }, { white: kp[1], black: kp[2] }]),
+const koEngine = { ...E, seeds: () => kp, knockoutNext: (tt) => (tt.rounds.length ? null : [{ white: kp[0], black: kp[3] }, { white: kp[1], black: kp[2] }]),
   bracket: () => ({ rounds: [], podium: [kp[0], kp[1], kp[2]] }) };
 const kapply = (dd, m) => L.applyMutation(dd, m, ctx({ engine: koEngine }));
 ko = kapply(ko, { op: 'generateRound', id: KO }).data;
@@ -279,6 +279,35 @@ for (let i = 0; i < 4; i++) rk = finish(apply(rk, { op: 'generateRound', id: RK 
 err(() => apply(rk, { op: 'generateRound', id: RK }), /campeón/, 'completo');
 const kv = L.view(rk.tournaments[0], E);
 assert.deepStrictEqual([kv.podium.length, kv.bracket.rounds.at(-1).name, kv.bracket.losers.length], [3, 'Gran final', 2]);
+
+// ---------- Eliminatoria: editar rating o nombre tras la ronda 1 no rehace el cuadro (siembra guardada) ----------
+{
+  let [EK, ek] = real('eliminatoria', 'Ana 2000\nBea 1900\nCarla 1800\nDani 1700');
+  const [a, b, c, dd] = ek.tournaments[0].players.map((p) => p.id);
+  ek = apply(ek, { op: 'generateRound', id: EK }).data;
+  assert.deepStrictEqual(ek.tournaments[0].seeds, [a, b, c, dd]);
+  assert.deepStrictEqual(ek.tournaments[0].rounds[0].pairings.map((p) => [p.white, p.black]), [[a, dd], [b, c]]);
+  ek = apply(ek, { op: 'editPlayer', id: EK, playerId: dd, item: { rating: 2100 } }).data;
+  ek = apply(ek, { op: 'editPlayer', id: EK, playerId: b, item: { name: 'Aaron' } }).data;
+  ek = finish(ek, EK, () => '0-1'); // ganan Dani y Carla
+  assert.strictEqual(L.view(ek.tournaments[0], E).error, '');
+  ek = apply(ek, { op: 'generateRound', id: EK }).data;
+  assert.deepStrictEqual(ek.tournaments[0].rounds[1].pairings.map((p) => [p.white, p.black]), [[dd, c]]);
+  err(() => apply(ek, { op: 'removePlayer', id: EK, playerId: a }), /retíralo/);
+  // Torneo anterior sin siembra guardada: se reconstruye de la ronda 1 y se fija en el siguiente cambio.
+  const legacy = { ...ek, tournaments: ek.tournaments.map(({ seeds, ...x }) => x) };
+  assert.strictEqual(L.view(legacy.tournaments[0], E).error, '');
+  assert.deepStrictEqual(apply(legacy, { op: 'editPlayer', id: EK, playerId: a, item: { rating: 1000 } }).data.tournaments[0].seeds, [a, b, c, dd]);
+  // Con pases directos (6 jugadores, cuadro de 8): Ana y Bea no juegan la ronda 1.
+  let [SK, sk] = real('eliminatoria', 'Ana 2000\nBea 1900\nCarla 1800\nDani 1700\nEva 1600\nFede 1500');
+  const six = sk.tournaments[0].players.map((p) => p.id);
+  sk = finish(apply(sk, { op: 'generateRound', id: SK }).data, SK, () => '1-0');
+  const old6 = { ...sk, tournaments: sk.tournaments.map(({ seeds, ...x }) => x) };
+  assert.deepStrictEqual(E.seeds(old6.tournaments[0]), six);
+  const moved = apply(old6, { op: 'editPlayer', id: SK, playerId: six[5], item: { rating: 2500, name: 'Zoe' } }).data;
+  assert.deepStrictEqual(moved.tournaments[0].seeds, six);
+  assert.strictEqual(apply(moved, { op: 'generateRound', id: SK }).data.tournaments[0].rounds.length, 2);
+}
 
 // ---------- Desempate «Puntos estándar» (C.07 art. 7.7): disponible, no está por defecto, llega a tabla y PDF ----------
 assert.ok(L.TIEBREAKS.standardPoints[0].includes('Puntos estándar') && L.TIEBREAKS.standardPoints[1]);
