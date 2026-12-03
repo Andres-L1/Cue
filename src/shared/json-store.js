@@ -77,8 +77,9 @@ function createJsonStore(dir, { name, logic: L, now = () => new Date(), ctx: ext
     data = next; // solo si el disco lo tiene
   }
 
-  function mutate(m) {
-    const r = L.applyMutation(get(), m, ctx());
+  // more: campos del contexto solo para esta mutación (p. ej. Torneos pasa el suizo ya calculado en otro hilo).
+  function mutate(m, more) {
+    const r = L.applyMutation(get(), m, { ...ctx(), ...more });
     save(r.data);
     return r;
   }

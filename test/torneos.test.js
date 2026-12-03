@@ -353,4 +353,19 @@ assert.deepStrictEqual(ir.data.tournaments[0].players.map((p) => [p.name, p.rati
 assert.ok(!('lichess' in ir.data.tournaments[0].players[2]), 'solo nombre y rating');
 err(() => apply(is, { op: 'importStudents', id: IS, items: [] }), /ningún alumno/);
 
-console.log('torneos: OK');
+// ---------- Suizo en otro hilo (worker_threads): mismo resultado que en el hilo principal ----------
+const SW = require('../src/tools/torneos/swiss-worker');
+(async () => {
+  let [WS, ws] = real('suizo', Array.from({ length: 24 }, (_, i) => `Jugador ${i + 1};${2200 - i * 17}`).join('\n'));
+  for (let i = 0; i < 2; i++) ws = finish(apply(ws, { op: 'generateRound', id: WS }).data, WS, (p) => (p.board % 3 ? '1-0' : '1/2-1/2'));
+  const gen = { op: 'generateRound', id: WS };
+  const sync = apply(ws, gen).data.tournaments[0].rounds;
+  const engine = await SW.prepare(ws, gen);
+  assert.ok(engine, 'el hilo arranca');
+  assert.deepStrictEqual(L.applyMutation(ws, gen, ctx({ engine })).data.tournaments[0].rounds, sync);
+  // Si el torneo cambia mientras el hilo calcula, se empareja de nuevo con los datos actuales.
+  const changed = apply(ws, { op: 'setActive', id: WS, playerId: ws.tournaments[0].players[0].id, active: false }).data;
+  assert.deepStrictEqual(L.applyMutation(changed, gen, ctx({ engine })).data.tournaments[0].rounds, apply(changed, gen).data.tournaments[0].rounds);
+  assert.strictEqual(await SW.prepare(ws, { op: 'update', id: WS }), null);
+  console.log('torneos: OK');
+})().catch((e) => { console.error(e); process.exit(1); });

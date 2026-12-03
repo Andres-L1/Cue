@@ -6,6 +6,7 @@ const L = require('./logic');
 const E = require('./engine-adapter');
 const { createStore } = require('./store');
 const docs = require('./documents');
+const swiss = require('./swiss-worker');
 const report = require('../../shared/pdf'); // toPdf común
 const crmStudents = require('../../shared/crm-students');
 
@@ -44,8 +45,9 @@ const setupIpc = once(() => {
   const changed = (r) => { pushProjection(); return r; };
 
   handle('torneos:data:get', () => state());
-  handle('torneos:data:save', (m) => {
-    const r = store.mutate(m);
+  handle('torneos:data:save', async (m) => {
+    const engine = await swiss.prepare(store.get(), m); // suizo en otro hilo: no congela las ventanas
+    const r = store.mutate(m, engine ? { engine } : undefined);
     const { data, ...extra } = r;
     if (m && m.op === 'delete' && P.id === m.id) P.id = null;
     // Al cerrar, reabrir o cambiar de ronda la cuenta atrás se para y se limpia (al cerrar desaparece de la proyección).
