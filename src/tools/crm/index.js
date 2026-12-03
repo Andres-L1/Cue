@@ -16,7 +16,7 @@ let store = null;
 
 function state(extra) {
   const data = store.get(), today = L.todayISO();
-  return { ok: true, data, stats: L.stats(data, today), reminders: L.reminders(data, today), balances: L.balances(data), today, warning: store.warning(), ...extra };
+  return { ok: true, data, stats: L.stats(data, today), reminders: L.reminders(data, today), balances: L.balances(data), today, warning: store.warning(), readOnly: store.readOnly(), ...extra };
 }
 
 // Los canales IPC son del proceso, no de la ventana: se registran una sola vez.
@@ -29,6 +29,7 @@ const setupIpc = once(() => {
   const today = () => L.todayISO();
 
   handle('crm:data:get', () => state());
+  handle('crm:warning:dismiss', () => { store.dismissWarning(); return state(); });
   handle('crm:data:save', (m) => { const r = store.mutate(m); return state({ id: r.id, created: r.created, skipped: r.skipped, count: r.count }); });
   handle('crm:position', (text) => ({ ok: true, fen: finalFen(text) }));
   handle('crm:open-link', async (url) => {

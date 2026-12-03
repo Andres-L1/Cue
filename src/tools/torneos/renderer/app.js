@@ -67,7 +67,8 @@
       type: 'button', class: view === 'torneo' && ui.id === t.id ? 'active' : '', 'data-k': 'rec-' + t.id, title: t.name, 'aria-label': t.name,
       'aria-current': view === 'torneo' && ui.id === t.id ? 'page' : null, onclick: () => go('torneo', { id: t.id, tab: 'jugadores', round: 0 }),
     }, h('i', { class: 'dot s-' + t.status.replace(' ', '-'), 'aria-hidden': 'true' }), h('span', { text: t.name }))));
-    $('banner').hidden = !S.warning; $('banner').textContent = S.warning || '';
+    $('banner').hidden = !S.warning;
+    $('banner').replaceChildren(S.warning || '', S.warning && !S.readOnly ? h('button', { type: 'button', class: 'mini-btn', text: 'Entendido', 'data-k': 'banner-ok', onclick: () => call(api.dismissWarning()) }) : '');
     $('viewActions').replaceChildren();
     $('view').replaceChildren();
     $('view').className = 'view v-' + view;

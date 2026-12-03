@@ -5,6 +5,7 @@
     "backup.list:function",
     "backup.restore:function",
     "backup:object",
+    "dismissWarning:function",
     "get:function",
     "ics:function",
     "openLink:function",
@@ -342,6 +343,7 @@
     "handle:crm:position",
     "handle:crm:receipt:pdf",
     "handle:crm:report:pdf",
-    "handle:crm:sheet:pdf"
+    "handle:crm:sheet:pdf",
+    "handle:crm:warning:dismiss"
   ]
 }

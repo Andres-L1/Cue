@@ -4,7 +4,9 @@
 // «Estado» = { ok, data, stats, reminders, balances, today, warning }
 //   data: { version, settings, students, lessons, payments, tasks } (modelo del diseño; importes en céntimos)
 //   stats: L.stats(data, today) · reminders: L.reminders(data, today) · balances: { [studentId]: { paid, done, balance, charged } }
-//   warning: texto si al abrir se apartó un archivo dañado ('' si no).
+//   warning: texto si al abrir se apartó un archivo dañado ('' si no); sigue tras reiniciar hasta dismissWarning().
+//   readOnly: true si el archivo es de una versión más nueva (no se apartó; guardar da error «Actualiza el Launcher»).
+// dismissWarning()            → Estado             descarta el aviso de archivo apartado
 //
 // get()                       → Estado
 // save(m)                     → Estado + { id }   m = { kind: 'students'|'lessons'|'payments'|'tasks', op: 'upsert', item }
@@ -63,6 +65,7 @@ const call = (ch) => (...args) => ipcRenderer.invoke(ch, ...args);
 contextBridge.exposeInMainWorld('crm', {
   get: call('crm:data:get'),
   save: call('crm:data:save'),
+  dismissWarning: call('crm:warning:dismiss'),
   position: call('crm:position'),
   openLink: call('crm:open-link'),
   backup: {

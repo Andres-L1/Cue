@@ -6,7 +6,8 @@
 //   data: { version: 1, tournaments: [torneo] }   (modelo de docs/2026-11-28-torneos-design.md; la planificación de rondas va en
 //         torneo.roundsPlan = { total, minutesEach } porque torneo.rounds es la lista de rondas jugadas del contrato del motor)
 //   views: { [torneoId]: { pending, standings: [{ rank, id, name, rating, active, points, tiebreaks }], bracket, podium: [ids], error } }
-//   warning: texto si al abrir se apartó un archivo dañado ('' si no) · projection: { id, mode, theme, timer, open, now }
+//   warning: texto si al abrir se apartó un archivo dañado ('' si no; sigue tras reiniciar hasta dismissWarning())
+//   readOnly: archivo de una versión más nueva (guardar da error «Actualiza el Launcher») · projection: { id, mode, theme, timer, open, now }
 //
 // get()                  → Estado
 // save(m)                → Estado + extras de la operación. m = { op, id?, ... }:
@@ -39,6 +40,7 @@ const call = (ch) => (...args) => ipcRenderer.invoke(ch, ...args);
 contextBridge.exposeInMainWorld('torneos', {
   get: call('torneos:data:get'),
   save: call('torneos:data:save'),
+  dismissWarning: call('torneos:warning:dismiss'),
   backup: {
     export: call('torneos:backup:export'),
     import: call('torneos:backup:import'),

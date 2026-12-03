@@ -79,7 +79,8 @@
     const n = S.reminders.length;
     $('remCount').hidden = !n; $('remCount').textContent = n; $('remCount').setAttribute('aria-label', fmt.count(n, 'recordatorio', 'recordatorios'));
     $('teacher').textContent = S.data.settings.teacher || 'Profesor sin nombre';
-    $('banner').hidden = !S.warning; $('banner').textContent = S.warning || '';
+    $('banner').hidden = !S.warning;
+    $('banner').replaceChildren(S.warning || '', S.warning && !S.readOnly ? h('button', { type: 'button', class: 'mini-btn', text: 'Entendido', 'data-k': 'banner-ok', onclick: () => call(api.dismissWarning()) }) : '');
     $('viewTitle').textContent = TITLES[view];
     $('viewEyebrow').textContent = fmt.long(S.today);
     $('viewActions').replaceChildren();

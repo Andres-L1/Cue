@@ -8,6 +8,7 @@
     "backup:object",
     "crmStudents:function",
     "csv:function",
+    "dismissWarning:function",
     "get:function",
     "onProjectionClosed:function",
     "pdf:function",
@@ -154,6 +155,7 @@
     "handle:torneos:pdf",
     "handle:torneos:projection:get",
     "handle:torneos:projection:open",
-    "handle:torneos:projection:set"
+    "handle:torneos:projection:set",
+    "handle:torneos:warning:dismiss"
   ]
 }

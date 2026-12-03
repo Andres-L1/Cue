@@ -32,6 +32,7 @@ h2, h3 { margin: 0; letter-spacing: -.02em; }
 .top h1 { margin: 6px 0 0; font-weight: 800; font-size: 34px; letter-spacing: -.04em; line-height: 1.05; outline: none; }
 .view { display: flex; flex-direction: column; gap: 16px; }
 .banner { margin-bottom: 16px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(225,29,46,.55); background: rgba(225,29,46,.1); color: #ffd2cc; font-size: 13.5px; overflow-wrap: anywhere; }
+.banner .mini-btn { margin-left: 10px; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .row.tight { gap: 6px; }
 .row.end { justify-content: flex-end; }

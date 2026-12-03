@@ -24,7 +24,7 @@ const views = (data) => Object.fromEntries(data.tournaments.map((t) => [t.id, L.
 const projState = () => ({ ...P, open: Boolean(proj && !proj.isDestroyed()), now: Date.now() });
 function state(extra) {
   const data = store.get();
-  return { ok: true, data, views: views(data), today: L.todayISO(), warning: store.warning(), projection: projState(), ...extra };
+  return { ok: true, data, views: views(data), today: L.todayISO(), warning: store.warning(), readOnly: store.readOnly(), projection: projState(), ...extra };
 }
 function projPayload() {
   const t = P.id && store.get().tournaments.find((x) => x.id === P.id);
@@ -45,6 +45,7 @@ const setupIpc = once(() => {
   const changed = (r) => { pushProjection(); return r; };
 
   handle('torneos:data:get', () => state());
+  handle('torneos:warning:dismiss', () => { store.dismissWarning(); return state(); });
   handle('torneos:data:save', async (m) => {
     const engine = await swiss.prepare(store.get(), m); // suizo en otro hilo: no congela las ventanas
     const r = store.mutate(m, engine ? { engine } : undefined);
