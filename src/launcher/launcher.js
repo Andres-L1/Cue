@@ -116,7 +116,7 @@
     } else if (s.state === 'error') {
       btn.hidden = true;
       $('upTitle').textContent = 'No se pudo actualizar';
-      $('upText').textContent = UPD_ERROR;
+      $('upText').textContent = 'Se reintentará más tarde. Mientras, puedes seguir usando el Launcher.';
       close.focus();
     }
   });
