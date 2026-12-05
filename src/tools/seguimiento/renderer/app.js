@@ -1,6 +1,6 @@
 // Seguimiento: interfaz. Los datos del usuario se insertan siempre como texto; las gráficas son SVG con solo números y fechas.
 (function () {
-  const { h, notify, ask, form } = window.ChedexUI;
+  const { h, notify, ask, form, viewIn } = window.ChedexUI;
   const S = window.SeguimientoLogic;
   const { chartSvg } = window.SeguimientoChart;
   const api = window.seguimiento;
@@ -337,7 +337,10 @@
     const noUser = st.people.filter((p) => !p.lichess).length;
     $('navCount').hidden = !noUser; $('navCount').textContent = String(noUser); $('navCount').title = 'Alumnos sin usuario de Lichess';
     $('view').replaceChildren(...(st.view === 'detail' ? detailView() : listView()));
+    const sig = st.view === 'detail' ? 'detail:' + st.sel : st.view; // entrada animada solo al cambiar de vista o de alumno
+    if (sig !== shown) { shown = sig; viewIn($('view')); }
   }
+  let shown = '';
 
   document.querySelector('[data-k="nav-list"]').addEventListener('click', () => { st.view = 'list'; render(); });
   document.querySelector('[data-k="nav-add"]').addEventListener('click', addManual);

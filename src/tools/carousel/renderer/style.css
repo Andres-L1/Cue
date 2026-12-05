@@ -42,7 +42,7 @@ textarea[aria-invalid="true"] { border-color: #ff8a7a; }
 
 .btn.small { padding: 10px 18px; font-size: 14px; }
 .btn[hidden] { display: none; }
-.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.btn:disabled { opacity: .45; transform: none; }
 .msg { margin: 0; flex: 1; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .msg:empty { display: none; }
 .msg.error { color: #ff8a7a; }

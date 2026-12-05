@@ -1,7 +1,7 @@
 // Ejercicios: interfaz. La base, la selección y el PDF viven en el proceso principal (window.ejercicios, preload.js).
 // Los datos se insertan siempre como texto (ChedexUI.h nunca usa innerHTML).
 (function () {
-  const { h, add, fmt, notify, ask } = window.ChedexUI;
+  const { h, add, fmt, notify, ask, busy, viewIn } = window.ChedexUI;
   const $ = (id) => document.getElementById(id);
   const api = window.ejercicios;
 
@@ -42,7 +42,7 @@
     if (S.status === 'downloading') return add(box, [downloading()]);
     if (view === 'base') return add(box, [baseView()]);
     if (!installed) return add(box, [welcome()]);
-    add($('viewActions'), [btn(prev ? 'Otra selección' : 'Generar vista previa', generate, 'btn small ghost', 'generate-top')]);
+    add($('viewActions'), [btn(prev ? 'Otra selección' : 'Generar vista previa', (e) => busy(e.currentTarget, generate), 'btn small ghost', 'generate-top')]);
     add(box, [h('div', { class: 'gen' }, formPanel(), previewPanel())]);
   }
 
@@ -138,7 +138,7 @@
         h('span', null, 'Añadir página de soluciones', h('small', { text: 'Al final, aparte, para que el alumno no la vea al resolver.' }))),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.noRepeat, 'data-k': 'norepeat', onchange: (e) => { f.noRepeat = e.target.checked; } }),
         h('span', null, 'No repetir problemas ya usados', h('small', { text: S.used ? `${fmt.count(S.used, 'usado', 'usados')} hasta ahora · se reinicia en «Base de problemas».` : 'Se apuntan al guardar cada ficha.' }))),
-      h('div', { class: 'row' }, btn(prev ? 'Otra selección' : 'Generar vista previa', generate, 'btn small', 'generate')));
+      h('div', { class: 'row' }, btn(prev ? 'Otra selección' : 'Generar vista previa', (e) => busy(e.currentTarget, generate), 'btn small', 'generate')));
     setTimeout(themeHint);
     return p;
   }
@@ -162,8 +162,8 @@
       h('div', { class: 'panel-head' },
         h('h2', { text: `${fmt.count(prev.items.length, 'ejercicio', 'ejercicios')}` }),
         h('div', { class: 'row tight' },
-          btn('Guardar PDF', () => savePdf(false), 'btn small', 'pdf'),
-          btn('Guardar y abrir', () => savePdf(true), 'btn small ghost', 'pdf-open'))),
+          btn('Guardar PDF', (e) => busy(e.currentTarget, () => savePdf(false)), 'btn small', 'pdf'),
+          btn('Guardar y abrir', (e) => busy(e.currentTarget, () => savePdf(true)), 'btn small ghost', 'pdf-open'))),
       prev.shortage > 0 ? h('p', { class: 'warnbox', 'data-k': 'shortage' }, h('b', { text: `Solo hay ${prev.items.length} de ${prev.items.length + prev.shortage}. ` }),
         'No quedan más problemas con estos filtros' + (f.noRepeat ? ' sin repetir' : '') + '. Añade temas, amplía el nivel o reinicia el historial.') : null,
       h('div', { class: 'pgrid' }, prev.items.map((p) => h('figure', { class: 'pcard' },
@@ -198,7 +198,7 @@
   // ---------- Arranque ----------
   $('nav').addEventListener('click', (e) => {
     const b = e.target.closest('[data-view]');
-    if (b) { view = b.dataset.view; render(); $('viewTitle').focus(); }
+    if (b) { view = b.dataset.view; render(); viewIn($('view')); $('viewTitle').focus(); }
   });
   api.onChange((s) => { S = s; render(); });
   Promise.resolve(api.students()).then((r) => { if (r && r.ok) { students = r.students; render(); } }).catch(() => {});

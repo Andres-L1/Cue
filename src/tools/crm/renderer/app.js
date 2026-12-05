@@ -88,6 +88,7 @@
     $('view').className = 'view v-' + view;
     VIEWS[view]($('view'), $('viewActions'));
     main.scrollTop = top;
+    if (fresh) window.ChedexUI.viewIn($('view')); // solo al cambiar de vista, no al refrescar tras guardar
     if (fresh) $('viewTitle').focus({ preventScroll: true });
     else if (key && !document.activeElement.closest('dialog')) {
       const el = document.querySelector(`[data-k="${CSS.escape(key)}"]`);
