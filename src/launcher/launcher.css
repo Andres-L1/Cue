@@ -92,7 +92,8 @@ h1 { margin: 6px 0 0; font-weight: 800; font-size: clamp(36px, 4.6vw, 60px); lin
 .gate {position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: radial-gradient(700px 420px at 85% 15%, rgba(238,123,48,.13), transparent 60%), var(--bg); }
 .gate[hidden] { display: none; }
 #upgate { z-index: 20; }
-#upgate[hidden], #updBtn[hidden] { display: none; }
+#upgate[hidden], #updBtn[hidden], #upClose[hidden], #upProg[hidden] { display: none; }
+#upProg { width: 100%; height: 8px; accent-color: var(--orange); }
 .gate-card { display: flex; flex-direction: column; gap: 14px; width: min(100%, 460px); }
 .gate-card h2 { margin: 0; font-weight: 800; font-size: 34px; letter-spacing: -.04em; line-height: 1.05; }
 .gate-label { font: 500 10.5px var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
@@ -103,6 +104,21 @@ h1 { margin: 6px 0 0; font-weight: 800; font-size: clamp(36px, 4.6vw, 60px); lin
 .gate-link { cursor: pointer; background: none; border: 0; color: var(--orange); font: 600 13px var(--font); text-decoration: underline; padding: 6px 0; }
 .copy[hidden] { display: none; }
 .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+
+/* ---------- Confirmación (ChedexUI.ask): lo mínimo de tool.css, que no se carga aquí ---------- */
+.dlg { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 18px; padding: 22px 24px; width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow-y: auto; box-shadow: 0 24px 60px rgba(0,0,0,.6); font-family: var(--font); }
+.dlg::backdrop { background: rgba(6,6,7,.72); }
+dialog[open] { animation: dlg-in .16s ease-out; }
+dialog[open]::backdrop { animation: dlg-fade .16s ease-out; }
+@keyframes dlg-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+@keyframes dlg-fade { from { opacity: 0; } }
+.dlg h2 { margin: 0 0 14px; font-size: 20px; letter-spacing: -.02em; }
+.dlg p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.dlg .row { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.dlg .btn.small { padding: 10px 18px; font-size: 14px; border-radius: 12px; }
+.dlg .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); box-shadow: none; }
+.dlg .btn.danger { background: linear-gradient(180deg, #f0404f, #e11d2e); color: #fff; box-shadow: 0 5px 0 #8f1420, 0 10px 22px rgba(0,0,0,.45); }
+.dlg .btn:focus-visible { outline: none; box-shadow: var(--halo); }
 .profile-btn { margin-top: 10px; }
 .code-hint { font-family: var(--mono); letter-spacing: .12em; color: var(--text); }
 

@@ -44,12 +44,15 @@
     if (locked) $('pCode').focus();
   }
 
-  async function launch() {
+  // Enter, doble clic e «Iniciar» comparten el botón: busy evita abrir dos veces mientras se espera.
+  function launch() {
     if (locked || !tools[current]) return;
-    const err = $('launchError');
-    err.hidden = true;
-    const r = await window.launcher.launch(tools[current].id).catch(() => ({ error: 'No se ha podido abrir la herramienta. Reinicia el launcher e inténtalo de nuevo.' }));
-    if (r && r.error) { err.textContent = r.error; err.hidden = false; }
+    const err = $('launchError'), id = tools[current].id;
+    return ChedexUI.busy($('launch'), async () => {
+      err.hidden = true;
+      const r = await window.launcher.launch(id).catch(() => ({ error: 'No se ha podido abrir la herramienta. Reinicia el launcher e inténtalo de nuevo.' }));
+      if (r && r.error) { err.textContent = r.error; err.hidden = false; }
+    });
   }
 
   const GROUPS = [['cliente', 'Contenido'], ['profesor', 'Profesores']];
@@ -91,12 +94,16 @@
   });
 
   $('updBtn').addEventListener('click', () => window.launcher.installUpdate());
-  // Actualización obligatoria: capa sin «más tarde»; si falla, la app vuelve a ser usable.
+  $('upClose').addEventListener('click', () => { $('upgate').hidden = true; });
+  // Actualización obligatoria: capa sin «más tarde»; si falla, se ve el error y se puede cerrar (la app vuelve a ser usable).
   const foot = document.querySelector('.foot').firstChild, footText = foot.textContent;
+  const UPD_ERROR = 'No se pudo actualizar. Se reintentará más tarde.';
   window.launcher.onUpdate((s) => {
-    const gate = $('upgate'), btn = $('updBtn');
-    gate.hidden = s.state !== 'available' && s.state !== 'downloading';
-    foot.textContent = s.state === 'error' ? 'No se pudo actualizar. Se reintentará más tarde.' : footText;
+    const gate = $('upgate'), btn = $('updBtn'), prog = $('upProg'), close = $('upClose');
+    gate.hidden = !['available', 'downloading', 'error'].includes(s.state);
+    foot.textContent = s.state === 'error' ? UPD_ERROR : footText;
+    prog.hidden = s.state !== 'downloading';
+    close.hidden = s.state !== 'error';
     if (s.state === 'available') {
       $('upTitle').textContent = `Hay una versión nueva (v${s.version})`;
       $('upText').textContent = 'Actualiza para seguir usando el Launcher. Se reiniciará solo.';
@@ -104,7 +111,13 @@
       btn.focus();
     } else if (s.state === 'downloading') {
       btn.hidden = true;
+      prog.value = s.percent || 0;
       $('upText').textContent = `Descargando… ${s.percent}%`;
+    } else if (s.state === 'error') {
+      btn.hidden = true;
+      $('upTitle').textContent = 'No se pudo actualizar';
+      $('upText').textContent = UPD_ERROR;
+      close.focus();
     }
   });
   window.launcher.version().then((v) => { $('ver').textContent = 'v' + v; });
@@ -229,7 +242,7 @@
   });
   $('cPairCancel').addEventListener('click', () => { cloud.pairCancel(); pairWait(false); $('cPair').disabled = false; });
   $('cUnlink').addEventListener('click', async () => {
-    if (!window.confirm('¿Desvincular el código de copia de este PC? La copia de la nube no se borra y el launcher sigue vinculado.')) return;
+    if (!(await ChedexUI.ask({ title: '¿Desvincular el código de copia?', text: 'Se quita de este PC. La copia de la nube no se borra y el launcher sigue vinculado.', ok: 'Desvincular', danger: false }))) return;
     const r = await cloud.unlink();
     if (!r.ok) return cloudMsg(r.error);
     cloudSet({ linked: false, hint: '', backup: null });
@@ -248,17 +261,17 @@
     cloudBusy('Cifrando y subiendo…', async () => {
       const o = { password: $('cPass').value, repeat: $('cPass2').value };
       let r = await cloud.upload(o);
-      if (!r.ok && ASK.includes(r.code) && window.confirm(r.error)) r = await cloud.upload({ ...o, force: true });
+      if (!r.ok && ASK.includes(r.code) && await ChedexUI.ask({ title: '¿Sustituir la copia de la nube?', text: r.error, ok: 'Sustituir' })) r = await cloud.upload({ ...o, force: true });
       if (!r.ok) return cloudMsg(ASK.includes(r.code) ? '' : r.error);
       clearPass();
       await cloudStatus();
       cloudMsg('', 'Copia subida.');
     });
   });
-  $('cDownload').addEventListener('click', () => {
+  $('cDownload').addEventListener('click', async () => {
     if (!cloudBackup) return;
     if (!$('cPass').value) return cloudMsg('Escribe la contraseña de copia.');
-    if (!window.confirm(`Copia del ${when(cloudBackup)}. ¿Sustituir los datos de este PC?`)) return;
+    if (!(await ChedexUI.ask({ title: '¿Sustituir los datos de este PC?', text: `Copia del ${when(cloudBackup)}. Se guarda una copia local de los datos actuales en cada herramienta.`, ok: 'Descargar' }))) return;
     cloudBusy('Descargando y descifrando…', async () => {
       const r = await cloud.download({ password: $('cPass').value });
       if (!r.ok) return cloudMsg(r.error);
@@ -266,8 +279,8 @@
       cloudMsg('', 'Copia descargada. Se ha guardado una copia local de los datos anteriores en cada herramienta.');
     });
   });
-  $('cDelete').addEventListener('click', () => {
-    if (!window.confirm('¿Borrar la copia de la nube? Se borran la copia actual y la anterior. Tus datos de este PC no cambian.')) return;
+  $('cDelete').addEventListener('click', async () => {
+    if (!(await ChedexUI.ask({ title: '¿Borrar la copia de la nube?', text: 'Se borran la copia actual y la anterior. Tus datos de este PC no cambian.' }))) return;
     cloudBusy('Borrando…', async () => {
       const r = await cloud.remove();
       if (!r.ok) return cloudMsg(r.error);

@@ -33,7 +33,6 @@ T.run(async () => {
   const dis = (id) => u.js(`document.getElementById('${id}').disabled`);
   const txt = (id) => u.js(`document.getElementById('${id}').textContent.trim()`);
   const shot = async (name) => { const f = path.join(T.out, name + '.png'); fs.writeFileSync(f, (await win.webContents.capturePage()).toPNG()); console.log('captura:', f); };
-  await u.js('window.confirm = () => true, 0');
 
   await u.click('#profileBtn');
   ok(await until(async () => (await txt('profileUser')) === '@ana_lichess'), 'nombre del Perfil desde verify del launcher');
@@ -70,7 +69,14 @@ T.run(async () => {
   await u.click('#pLink');
   ok(await until(() => vis('cLinked')), 'al volver a vincular el launcher sigue el código de copia');
 
+  // confirmación propia (ChedexUI.ask): Esc cancela, como confirm() → false
   await u.click('#cUnlink');
+  ok(await until(() => u.has('dialog[open] #askT')), 'desvincular la copia: pide confirmación con diálogo propio');
+  await wait(200); await shot('perfil-confirmar');
+  await u.key('Escape');
+  ok(!(await u.dlg()) && await vis('cLinked'), 'Esc cancela: el código de copia sigue vinculado');
+  await u.click('#cUnlink');
+  await u.clickText('dialog[open] button', 'Desvincular');
   ok(await until(() => vis('cUnlinked')), 'desvincular la copia: vuelve el campo');
   ok(await dis('cUpload') && await dis('cDownload'), 'desvinculado: botones desactivados');
   ok(JSON.parse(fs.readFileSync(path.join(T.userData, 'access.json'), 'utf8')).token, 'desvincular la copia conserva el código del launcher');
@@ -119,6 +125,7 @@ T.run(async () => {
   const saved = fs.readFileSync(path.join(T.userData, 'cloud-code.json'), 'utf8');
   ok(!saved.includes(SECRET) && (!saved.includes(COPY) || !require('electron').safeStorage.isEncryptionAvailable()), 'confirmado: código cifrado y sin secret');
   await u.click('#cUnlink');
+  await u.clickText('dialog[open] button', 'Desvincular');
   ok(await until(() => vis('cUnlinked')), 'desvincular tras emparejar');
 
   // código guardado que luego el servidor rechaza: se sigue viendo vinculado (para poder desvincularlo) con el mensaje
@@ -128,7 +135,6 @@ T.run(async () => {
   revoked = true;
   win.webContents.reload();
   await wait(500); await until(() => !win.webContents.isLoading());
-  await u.js('window.confirm = () => true, 0');
   await u.click('#profileBtn');
   ok(await until(async () => (await txt('cError')).startsWith('El código de copia no es válido')) && await vis('cLinked') && (await txt('cHint')) === '••••••••WXYZ', 'código revocado: vinculado + mensaje del servidor');
   ok((await txt('cLast')) === '', 'código revocado: sin «Todavía no hay ninguna copia»');

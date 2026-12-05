@@ -126,11 +126,14 @@
       <p class="eyebrow"><i></i>Actualización</p>
       <h2 id="upTitle"></h2>
       <p id="upText" class="desc" role="status"></p>
+      <progress id="upProg" max="100" value="0" aria-labelledby="upText" hidden></progress>
       <div class="cta">
         <button id="updBtn" class="btn" type="button">Actualizar ahora</button>
+        <button id="upClose" class="btn" type="button" hidden>Cerrar</button>
       </div>
     </div>
   </section>
+  <script src="../shared/ui.js"></script>
   <script src="launcher.js"></script>
 </body>
 </html>
