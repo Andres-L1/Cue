@@ -2,15 +2,13 @@
 // Los datos del usuario se insertan siempre como texto (ChedexUI.h nunca usa innerHTML).
 (function () {
   const T = window.TorneosLogic;
-  const { h, add, fmt, notify, modal, ask, choose, form } = window.ChedexUI;
+  const { h, add, fmt, notify, modal, ask, choose, form, busy, viewIn } = window.ChedexUI;
   const $ = (id) => document.getElementById(id);
   const api = window.torneos;
-  // Franja libre bajo la app mientras haya avisos (ver .app en style.css): los avisos nunca tapan botones.
-  const toastBox = $('toasts');
-  new ResizeObserver(() => document.documentElement.style.setProperty('--toasts-h', toastBox.offsetHeight ? toastBox.offsetHeight + 24 + 'px' : '0px')).observe(toastBox);
 
   let S = null; // Estado del núcleo: { data, views, today, warning, projection }
   let view = 'inicio';
+  let shown = ''; // vista + pestaña pintada: la entrada animada solo al cambiarla, no al refrescar tras guardar
   const ui = { id: null, tab: 'jugadores', round: 0, sort: 'rating', focus: '', open: true, docRound: 0, timerMin: 0 };
 
   const STATUS = { borrador: 'Borrador', 'en curso': 'En curso', terminado: 'Terminado' };
@@ -73,6 +71,8 @@
     $('view').replaceChildren();
     $('view').className = 'view v-' + view;
     VIEWS[view]($('view'), $('viewActions'));
+    const sig = view === 'torneo' ? `torneo:${ui.id}:${ui.tab}` : view;
+    if (sig !== shown) { shown = sig; viewIn($('view')); }
     main.scrollTop = top;
     if (fresh && !key.startsWith('mesa-')) $('viewTitle').focus({ preventScroll: true });
     else if (key && !(document.activeElement && document.activeElement.closest('dialog'))) {
@@ -144,7 +144,7 @@
       btn('Editar datos', () => A.editWizard(t), 'btn small ghost', 'act-edit'),
       btn('Borrar', () => deleteTournament(t), 'btn small ghost danger-text', 'act-del'),
       closed ? btn('Reabrir', () => save({ op: 'reopen', id: t.id }, 'Torneo reabierto.'), 'btn small ghost', 'act-reopen')
-        : btn('Generar ronda', () => generate(t), 'btn small', 'act-gen', { disabled: t.format === 'suizo' && t.rounds.length >= t.roundsPlan.total ? true : null }),
+        : btn('Generar ronda', (e) => generate(t, e.currentTarget), 'btn small', 'act-gen', { disabled: t.format === 'suizo' && t.rounds.length >= t.roundsPlan.total ? true : null }),
       !closed && t.rounds.length ? btn('Cerrar torneo', () => closeT(t), 'btn small ghost', 'act-close') : null].filter(Boolean)); // append(null) pintaría «null»
     const active = t.players.filter((p) => p.active).length;
     root.append(h('div', { class: 'stats' },
@@ -156,8 +156,11 @@
     root.append(tabs(t), h('div', { class: 'tabpanel', role: 'tabpanel', id: 'tabPanel', 'aria-labelledby': 'tab-' + ui.tab }, TABVIEWS[ui.tab](t, v)));
   }
 
-  async function generate(t) {
-    const r = await call(api.save({ op: 'generateRound', id: t.id }), null, true);
+  // el: botón pulsado; queda ocupado (busy) solo durante la llamada, no mientras se muestran los diálogos.
+  async function generate(t, el) {
+    const run = () => call(api.save({ op: 'generateRound', id: t.id }), null, true);
+    const r = el ? await busy(el, run) : await run();
+    if (!r) return; // ese botón ya estaba generando
     if (r.ok) { ui.notice = r.notice ? { id: t.id, round: r.round, text: r.notice } : null; ui.tab = 'rondas'; ui.round = r.round; ui.focus = `mesa-${r.round}-1`; render(); notify(`Ronda ${r.round} generada.`); return; }
     if (r.code === 'pendientes') {
       if (await choose({ title: 'Faltan resultados', text: r.error, options: [['ir', 'Ir a la primera mesa sin resultado']] })) {

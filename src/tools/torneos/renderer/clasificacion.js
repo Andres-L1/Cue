@@ -33,7 +33,7 @@
       t.status === 'terminado' ? h('section', { class: 'panel final' }, h('h2', { text: 'Clasificación definitiva' }), podium(t, v)) : null,
       h('section', { class: 'panel' },
         h('div', { class: 'panel-head' }, h('h2', { text: t.status === 'terminado' ? 'Clasificación final' : t.rounds.length ? `Tras la ronda ${t.rounds.length}${v.pending ? ' (con resultados pendientes)' : ''}` : 'Antes de empezar' }),
-          h('div', { class: 'row tight' }, btn('PDF', () => A.pdf(t, 'clasificacion'), 'mini-btn', 'c-pdf', { 'aria-label': 'Clasificación en PDF' }), btn('CSV', () => A.csv(t), 'mini-btn', 'c-csv', { 'aria-label': 'Clasificación en CSV' }))),
+          h('div', { class: 'row tight' }, btn('PDF', (e) => ChedexUI.busy(e.currentTarget, () => A.pdf(t, 'clasificacion')), 'mini-btn', 'c-pdf', { 'aria-label': 'Clasificación en PDF' }), btn('CSV', () => A.csv(t), 'mini-btn', 'c-csv', { 'aria-label': 'Clasificación en CSV' }))),
         standingsTable(t, v),
         t.options.tiebreaks.length ? h('dl', { class: 'tb-legend' }, t.options.tiebreaks.map((k, i) => [h('dt', { text: `${i + 1}. ${T.TIEBREAKS[k][0]}` }), h('dd', { text: T.TIEBREAKS[k][1] })])) : null),
     ];

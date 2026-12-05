@@ -71,6 +71,7 @@ T.run(async () => {
   ok(await until(async () => (await u.count('.mesa')) >= 3), 'rondas: ronda 1 generada');
   await results(1, ['1', 'x', '2']);
   for (const n of [2, 3]) {
+    await noToasts(); // los avisos (sitio común, abajo a la derecha) tapan «Generar ronda N»
     await u.k('r-next'); await wait(400);
     ok(await until(async () => (await u.count(`[data-k^="mesa-${n}-"]`)) >= 3), `rondas: ronda ${n} generada`);
     await results(n, ['1', '2', 'x']);

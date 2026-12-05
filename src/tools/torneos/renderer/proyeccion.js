@@ -48,7 +48,7 @@
     if (r.ok) notify(`Clasificación guardada: ${r.file.split(/[\\/]/).pop()}`);
   }
   function exportar(t) {
-    const doc = (title, desc, k, onclick, disabled) => h('div', { class: 'doc' }, h('b', { text: title }), h('small', { text: desc }), btn('Guardar', onclick, 'mini-btn', k, { disabled: disabled || null, 'aria-label': `Guardar ${title.toLowerCase()}` }));
+    const doc = (title, desc, k, onclick, disabled) => h('div', { class: 'doc' }, h('b', { text: title }), h('small', { text: desc }), btn('Guardar', (e) => ChedexUI.busy(e.currentTarget, onclick), 'mini-btn', k, { disabled: disabled || null, 'aria-label': `Guardar ${title.toLowerCase()}` }));
     const rn = ui.docRound > 0 && ui.docRound <= t.rounds.length ? ui.docRound : t.rounds.length;
     return [
       h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', { text: 'Documentos' }),
@@ -58,7 +58,7 @@
           h('div', { class: 'doc' }, h('b', { text: 'Hoja de mesas' }), h('small', { text: 'Emparejamientos de una ronda para imprimir y anotar.' }),
             h('div', { class: 'row tight' },
               t.rounds.length ? h('div', { class: 'seg small', role: 'group', 'aria-label': 'Ronda de la hoja' }, t.rounds.map((x) => h('button', { type: 'button', text: `R${x.n}`, 'aria-label': `Ronda ${x.n}`, 'aria-pressed': String(x.n === rn), 'data-k': 'xr-' + x.n, onclick: () => { ui.docRound = x.n; render(); } }))) : null,
-              btn('Guardar', () => pdf(t, 'mesas', rn), 'mini-btn', 'x-mesas', { disabled: !t.rounds.length || null, 'aria-label': 'Guardar hoja de mesas' }))),
+              btn('Guardar', (e) => ChedexUI.busy(e.currentTarget, () => pdf(t, 'mesas', rn)), 'mini-btn', 'x-mesas', { disabled: !t.rounds.length || null, 'aria-label': 'Guardar hoja de mesas' }))),
           doc('Clasificación', 'Puntos y desempates en el orden elegido.', 'x-clas', () => pdf(t, 'clasificacion'), !t.players.length),
           doc('Acta', 'Datos del torneo, clasificación y todos los resultados ronda a ronda, con espacio para firmas.', 'x-acta', () => pdf(t, 'acta'), !t.players.length),
           doc('Clasificación en CSV', 'Para abrirla en una hoja de cálculo.', 'x-csv', () => csv(t), !t.players.length))),

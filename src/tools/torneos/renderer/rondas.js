@@ -9,7 +9,7 @@
     if (!t.rounds.length) {
       const n = t.players.filter((p) => p.active).length;
       return [empty(n < 2 ? 'Apunta al menos a dos jugadores en la pestaña Jugadores para generar la primera ronda.' : `Hay ${n} jugadores listos. Cuando estén todos, genera la primera ronda.`,
-        n >= 2 && !closed ? btn('Generar ronda 1', () => generate(t), 'btn small', 'gen-first') : null)];
+        n >= 2 && !closed ? btn('Generar ronda 1', (e) => generate(t, e.currentTarget), 'btn small', 'gen-first') : null)];
     }
     const n = ui.round > 0 && ui.round <= t.rounds.length ? ui.round : t.rounds.length;
     const r = t.rounds[n - 1], last = n === t.rounds.length;
@@ -76,7 +76,7 @@
           type: 'button', text: `R${x.n}`, 'aria-label': `Ronda ${x.n}`, 'aria-pressed': String(x.n === n), 'data-k': 'rs-' + x.n, onclick: () => { ui.round = x.n; render(); },
         }))),
         h('div', { class: 'row' },
-          btn('Hoja de mesas (PDF)', () => A.pdf(t, 'mesas', n), 'btn small ghost', 'r-pdf'),
+          btn('Hoja de mesas (PDF)', (e) => ChedexUI.busy(e.currentTarget, () => A.pdf(t, 'mesas', n)), 'btn small ghost', 'r-pdf'),
           last && !closed ? btn(`Deshacer ronda ${n}`, async () => {
             if (await ask({ title: `¿Deshacer la ronda ${n}?`, text: 'Se borran sus emparejamientos y los resultados anotados. Podrás generarla de nuevo.', ok: 'Deshacer ronda' })) {
               const r2 = await save({ op: 'undoRound', id: t.id }, `Ronda ${n} deshecha.`);
@@ -92,7 +92,7 @@
         !editable && !closed ? h('p', { class: 'note-info', text: 'En el cuadro solo se corrige la última ronda. Deshaz las siguientes si necesitas cambiar esta.' }) : null,
         h('ol', { class: 'mesas', 'aria-describedby': editable ? 'keysHelp' : null }, r.pairings.map(row)),
         last && !closed && !left ? h('div', { class: 'row end' },
-          t.format === 'suizo' && n >= t.roundsPlan.total ? btn('Cerrar torneo y ver el podio', () => closeT(t), 'btn small', 'r-close') : btn(`Generar ronda ${n + 1}`, () => generate(t), 'btn small', 'r-next')) : null),
+          t.format === 'suizo' && n >= t.roundsPlan.total ? btn('Cerrar torneo y ver el podio', () => closeT(t), 'btn small', 'r-close') : btn(`Generar ronda ${n + 1}`, (e) => generate(t, e.currentTarget), 'btn small', 'r-next')) : null),
     ];
   }
 
