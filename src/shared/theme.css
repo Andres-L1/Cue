@@ -32,6 +32,19 @@ html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text);
 .btn:hover { transform: translateY(-1px); }
 .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--cream-edge), 0 4px 10px rgba(0,0,0,.4); }
 .btn .arrow { color: var(--orange); font-size: 18px; }
+/* Acción en curso (ChedexUI.busy): indicador giratorio junto al texto; el botón ya está deshabilitado. */
+button:disabled { cursor: not-allowed; }
+.is-busy { cursor: progress !important; }
+.is-busy::after {
+  content: ''; display: inline-block; flex: none; width: .9em; height: .9em; margin-left: .45em; vertical-align: -.12em;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: chedex-spin .7s linear infinite;
+}
+.btn.is-busy:disabled { opacity: .75; }
+@keyframes chedex-spin { to { transform: rotate(360deg); } }
+/* Quien pide menos movimiento: sin animaciones ni transiciones (el indicador queda fijo). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
 kbd {
   font: 500 11px var(--mono); padding: 2px 6px; margin: 0 1px; border-radius: 6px;
   background: var(--panel); border: 1px solid var(--line); color: var(--text);
@@ -83,7 +96,7 @@ progress::-webkit-progress-value { background: var(--orange); border-radius: 999
 .cs-button:hover { border-color: #33363e; }
 .cs-button:focus-visible, .cs.open .cs-button { outline: none; border-color: var(--orange); box-shadow: var(--halo); }
 .cs.open .cs-button::after { transform: rotate(-135deg); margin-top: -2px; border-color: var(--orange); }
-.cs-button:disabled { cursor: default; }
+.cs-button:disabled { cursor: not-allowed; }
 .cs-list {
   position: fixed; z-index: 50; margin: 0; padding: 6px; list-style: none; max-height: 260px; overflow-y: auto;
   background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px;

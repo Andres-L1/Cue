@@ -72,6 +72,36 @@
     if (kind !== 'error') setTimeout(() => t.remove(), 4500); // los errores se quedan hasta cerrarlos
   }
 
+  // ---------- Acciones en curso ----------
+  // busy(botón, fn): mientras fn corre (síncrona o promesa) el botón queda deshabilitado, con aria-busy y .is-busy.
+  // Una segunda llamada con el mismo botón ocupado no ejecuta fn (devuelve undefined). Restaura aunque fn lance
+  // (el error se propaga) y aunque el botón se haya desconectado. Devuelve lo mismo que fn.
+  const BUSY = new WeakSet();
+  async function busy(el, fn) {
+    if (BUSY.has(el)) return undefined;
+    BUSY.add(el);
+    const wasDisabled = el.disabled;
+    const hadFocus = document.activeElement === el;
+    el.disabled = true; el.setAttribute('aria-busy', 'true'); el.classList.add('is-busy');
+    try {
+      return await fn();
+    } finally {
+      BUSY.delete(el);
+      el.disabled = wasDisabled; el.removeAttribute('aria-busy'); el.classList.remove('is-busy');
+      // Al deshabilitarlo el navegador le quita el foco: se lo devuelve si nadie lo ha movido a otro sitio.
+      if (hadFocus && el.isConnected && !wasDisabled && (!document.activeElement || document.activeElement === document.body)) el.focus();
+    }
+  }
+
+  // Entrada corta del contenido nuevo de una vista (.view-in en el CSS). Reinicia la animación si ya la tenía.
+  function viewIn(el) {
+    if (!el) return el;
+    el.classList.remove('view-in');
+    void el.offsetWidth; // fuerza el recálculo para que la animación vuelva a empezar
+    el.classList.add('view-in');
+    return el;
+  }
+
   // ---------- Diálogos ----------
   // Devuelve el foco al elemento que abrió el diálogo; si ese elemento se rehízo, al que tenga su mismo data-k.
   function modal(cls, build) {
@@ -228,5 +258,5 @@
     });
   }
 
-  window.ChedexUI = { h, add, fmt, norm, notify, modal, ask, choose, form, toDate };
+  window.ChedexUI = { h, add, fmt, norm, notify, modal, ask, choose, form, toDate, busy, viewIn };
 })();
