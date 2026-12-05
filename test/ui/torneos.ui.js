@@ -71,8 +71,12 @@ T.run(async () => {
   ok(await until(async () => (await u.count('.mesa')) >= 3), 'rondas: ronda 1 generada');
   await results(1, ['1', 'x', '2']);
   for (const n of [2, 3]) {
-    await noToasts(); // los avisos (sitio común, abajo a la derecha) tapan «Generar ronda N»
-    await u.k('r-next'); await wait(400);
+    if (n === 2) { // los dos botones de generar a la vez (cabecera y «Generar ronda 2»): una sola ronda, sin diálogo de pendientes
+      await u.js(`(() => { const a = document.querySelector('[data-k="act-gen"]'), b = document.querySelector('[data-k="r-next"]'); a.click(); b.click(); })(), 0`);
+      await wait(800);
+      ok(await until(async () => (await u.count('[data-k^="mesa-2-"]')) >= 3) && !(await u.count('[data-k^="mesa-3-"]')) && !(await u.dlg()), 'generar con los dos botones a la vez: una sola ronda');
+    } else await u.k('r-next');
+    await wait(400);
     ok(await until(async () => (await u.count(`[data-k^="mesa-${n}-"]`)) >= 3), `rondas: ronda ${n} generada`);
     await results(n, ['1', '2', 'x']);
   }

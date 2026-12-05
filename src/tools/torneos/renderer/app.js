@@ -5,10 +5,14 @@
   const { h, add, fmt, notify, modal, ask, choose, form, busy, viewIn } = window.ChedexUI;
   const $ = (id) => document.getElementById(id);
   const api = window.torneos;
+  // Franja libre bajo la app mientras haya avisos (ver .app en style.css): los avisos nunca tapan botones.
+  const toastBox = $('toasts');
+  new ResizeObserver(() => document.documentElement.style.setProperty('--toasts-h', toastBox.offsetHeight ? toastBox.offsetHeight + 24 + 'px' : '0px')).observe(toastBox);
 
   let S = null; // Estado del núcleo: { data, views, today, warning, projection }
   let view = 'inicio';
-  let shown = ''; // vista + pestaña pintada: la entrada animada solo al cambiarla, no al refrescar tras guardar
+  let shown = '';
+  const generating = new Set(); // ids de torneo con una generación de ronda en curso // vista + pestaña pintada: la entrada animada solo al cambiarla, no al refrescar tras guardar
   const ui = { id: null, tab: 'jugadores', round: 0, sort: 'rating', focus: '', open: true, docRound: 0, timerMin: 0 };
 
   const STATUS = { borrador: 'Borrador', 'en curso': 'En curso', terminado: 'Terminado' };
@@ -157,10 +161,15 @@
   }
 
   // el: botón pulsado; queda ocupado (busy) solo durante la llamada, no mientras se muestran los diálogos.
+  // Guardia por torneo, compartida por todos los botones de generar: el núcleo no rechaza una segunda ronda
+  // si la primera salió sin partidas pendientes (p. ej. todo descansos).
   async function generate(t, el) {
+    if (generating.has(t.id)) return;
+    generating.add(t.id);
     const run = () => call(api.save({ op: 'generateRound', id: t.id }), null, true);
-    const r = el ? await busy(el, run) : await run();
-    if (!r) return; // ese botón ya estaba generando
+    let r;
+    try { r = el ? await busy(el, run) : await run(); } finally { generating.delete(t.id); }
+    if (!r) return;
     if (r.ok) { ui.notice = r.notice ? { id: t.id, round: r.round, text: r.notice } : null; ui.tab = 'rondas'; ui.round = r.round; ui.focus = `mesa-${r.round}-1`; render(); notify(`Ronda ${r.round} generada.`); return; }
     if (r.code === 'pendientes') {
       if (await choose({ title: 'Faltan resultados', text: r.error, options: [['ir', 'Ir a la primera mesa sin resultado']] })) {
