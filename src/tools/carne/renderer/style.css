@@ -1,4 +1,4 @@
-/* Carné: parte de los estilos comunes de Chedex (shared/tool.css) y añade solo lo propio. */
+/* Carnet: parte de los estilos comunes de Chedex (shared/tool.css) y añade solo lo propio. */
 @import url('../../../shared/tool.css');
 
 .view { max-width: 980px; }
@@ -85,3 +85,16 @@
 .meter-row { display: flex; flex-direction: column; gap: 6px; }
 .meter-row .panel-head { font-size: 14px; font-weight: 700; }
 .meter-row .bar { height: 8px; }
+
+/* Catálogo de señales */
+.signs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.sign { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 10px; text-align: center; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; cursor: pointer; align-self: start; transition: border-color var(--dur-fast), transform var(--dur-fast); }
+.sign:hover { border-color: var(--orange); transform: translateY(-1px); }
+.sign:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.sign.open { border-color: var(--orange); box-shadow: var(--halo); }
+.simg { padding: 8px; border-radius: 12px; background: var(--cream); }
+.simg svg { display: block; width: 84px; height: 84px; }
+.sign b { font-size: 13px; }
+.sign small { color: var(--muted); }
+.sign p { margin: 4px 0 0; font-size: 12.5px; text-align: left; }
+@media (prefers-reduced-motion: reduce) { .sign:hover { transform: none; } }

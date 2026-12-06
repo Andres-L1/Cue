@@ -1,15 +1,16 @@
 // Datos que muestra el launcher. Sin funciones: se envían tal cual a la interfaz.
 module.exports = {
   id: 'carne',
-  name: 'Carné',
-  tagline: 'Sácate el carné de coche y llega a cada torneo.',
+  name: 'Carnet',
+  tagline: 'Sácate el carnet de coche y llega a cada torneo.',
   description:
     'Prepara el teórico del permiso B a tu ritmo para poder desplazarte por tu cuenta a torneos, clases y eventos. ' +
     'Aprende por temas con tarjetas cortas, practica con tests explicados y mide tu nivel con simulacros como el examen real.',
   features: [
-    'Ruta de 10 temas con tarjetas y test por tema',
+    'Ruta de 14 temas con tarjetas y test por tema',
     'Tests con la explicación de cada respuesta',
     'Simulacro de 30 preguntas en 30 minutos, aprobado con 3 fallos',
+    'Catálogo de señales y juego para reconocerlas',
     'Repaso espaciado de fallos y progreso, todo guardado solo en tu ordenador',
   ],
   roles: ['admin'],

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- Sin red: solo archivos propios; imágenes data: permitidas. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
-  <title>Chedex · Carné</title>
+  <title>Chedex · Carnet</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,12 +14,13 @@
       <header class="brand">
         <img class="logo" src="../../../shared/logo.png" alt="">
         <span class="wordmark">che<em>dex</em></span>
-        <span class="tag">CARNÉ</span>
+        <span class="tag">CARNET</span>
       </header>
-      <nav id="nav" class="nav" aria-label="Carné">
+      <nav id="nav" class="nav" aria-label="Carnet">
         <button type="button" data-view="ruta"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a4 4 0 0 0 0-8h-4a4 4 0 0 1 0-8h6"/></svg><span>Ruta</span></button>
         <button type="button" data-view="sim"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span>Simulacro</span></button>
         <button type="button" data-view="repaso"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Repaso</span><span class="count" id="navDue" hidden></span></button>
+        <button type="button" data-view="senales"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><span>Señales</span></button>
         <button type="button" data-view="prog"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Progreso</span></button>
       </nav>
       <div class="foot"><span>Datos solo en este equipo</span><span class="disclaimer">App de práctica independiente, sin relación con la DGT. Preguntas originales y orientativas: consulta siempre la normativa vigente en dgt.es.</span></div>
@@ -43,6 +44,9 @@
   <script src="../../../shared/ui.js"></script>
   <script src="data.js"></script>
   <script src="questions-extra.js"></script>
+  <script src="extra-a.js"></script>
+  <script src="extra-b.js"></script>
+  <script src="senales.js"></script>
   <script src="logic.js"></script>
   <script src="app.js"></script>
 </body>

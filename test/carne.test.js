@@ -5,18 +5,19 @@ const L = require('../src/tools/carne/renderer/logic.js');
 
 // data.js y questions-extra.js son scripts de navegador (const globales): se evalúan juntos en un contexto aislado.
 const dir = path.join(__dirname, '../src/tools/carne/renderer');
-const src = ['data.js', 'questions-extra.js'].map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
-const { TOPICS, LESSONS, QS } = vm.runInContext(src + ';({ TOPICS, LESSONS, QS })', vm.createContext({}));
+const src = ['data.js', 'questions-extra.js', 'extra-a.js', 'extra-b.js', 'senales.js'].map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+const { TOPICS, LESSONS, QS, SIGNS } = vm.runInContext(src + ';({ TOPICS, LESSONS, QS, SIGNS })', vm.createContext({}));
 
 // ---------- Banco ----------
-assert.strictEqual(TOPICS.length, 10);
-assert.strictEqual(LESSONS.length, 10);
+assert.strictEqual(TOPICS.length, 14);
+assert.strictEqual(LESSONS.length, 14);
+TOPICS.forEach((t, i) => assert.strictEqual(t.id, i));
 LESSONS.forEach((l, i) => { assert.strictEqual(l.t, i); assert.ok(l.cards.length >= 3 && l.cards.every((c) => c.h && c.x), `lección ${i}`); });
-assert.ok(QS.length >= 300, `banco: ${QS.length}`);
+assert.ok(QS.length >= 580, `banco: ${QS.length}`);
 const seen = new Set();
 QS.forEach((q, i) => {
   const at = `pregunta ${i}: ${q.q}`;
-  assert.ok(Number.isInteger(q.t) && q.t >= 0 && q.t <= 9, at);
+  assert.ok(Number.isInteger(q.t) && q.t >= 0 && q.t <= 13, at);
   assert.ok(typeof q.q === 'string' && q.q.trim(), at);
   assert.ok(Array.isArray(q.o) && q.o.length === 3 && q.o.every((o) => typeof o === 'string' && o.trim()), at);
   assert.strictEqual(new Set(q.o.map((o) => o.trim().toLowerCase())).size, 3, 'opciones distintas · ' + at);
@@ -25,7 +26,7 @@ QS.forEach((q, i) => {
   const k = q.q.trim().toLowerCase();
   assert.ok(!seen.has(k), 'enunciado duplicado · ' + at); seen.add(k);
 });
-for (let t = 0; t < 10; t++) assert.ok(L.topicIds(QS, t).length >= 15, `tema ${t}: ${L.topicIds(QS, t).length}`);
+for (let t = 0; t < 14; t++) assert.ok(L.topicIds(QS, t).length >= 20, `tema ${t}: ${L.topicIds(QS, t).length}`);
 
 // SVG bien formados: un solo <svg> raíz y etiquetas equilibradas.
 function wellFormed(s) {
@@ -41,6 +42,13 @@ function wellFormed(s) {
 const imgs = QS.filter((q) => q.img);
 assert.ok(imgs.length >= 30, `imágenes: ${imgs.length}`);
 imgs.forEach((q) => assert.ok(wellFormed(q.img), 'SVG mal formado · ' + q.q));
+
+// ---------- Catálogo de señales ----------
+assert.ok(SIGNS.length >= 45, `señales: ${SIGNS.length}`);
+const CATS = ['peligro', 'prohibicion', 'obligacion', 'indicacion', 'prioridad'];
+CATS.forEach((c) => assert.ok(SIGNS.filter((x) => x.c === c).length >= 4, 'categoría ' + c));
+assert.strictEqual(new Set(SIGNS.map((x) => x.name)).size, SIGNS.length, 'nombres únicos');
+SIGNS.forEach((x) => { assert.ok(CATS.includes(x.c) && x.name && x.m, x.name); assert.ok(wellFormed(x.svg), 'SVG mal formado · ' + x.name); });
 assert.ok(!wellFormed('<svg><g></svg>') && !wellFormed('<svg><g></b></svg>'));
 
 // ---------- Selección ----------

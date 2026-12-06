@@ -8,7 +8,7 @@ const setup = once(() => lockPartition(PARTITION));
 function open() {
   if (reuse(win)) return;
   setup();
-  win = createWindow(__dirname, { width: 1100, height: 760, minWidth: 760, minHeight: 560, title: 'Chedex · Carné', partition: PARTITION });
+  win = createWindow(__dirname, { width: 1100, height: 760, minWidth: 760, minHeight: 560, title: 'Chedex · Carnet', partition: PARTITION });
   win.on('closed', () => { win = null; });
 }
 

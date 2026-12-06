@@ -1,4 +1,4 @@
-// Carné: interfaz. Textos como texto (ChedexUI.h); solo las imágenes SVG del banco propio (questions-extra.js) usan innerHTML.
+// Carnet: interfaz. Textos como texto (ChedexUI.h); solo las imágenes SVG del banco propio (questions-extra.js) usan innerHTML.
 /* global TOPICS, LESSONS, QS */
 (function () {
   const { h, notify, ask, viewIn } = window.ChedexUI;
@@ -7,7 +7,7 @@
   const KEY = 'carneV3';
 
   const load = () => { try { return L.norm(JSON.parse(localStorage.getItem(KEY))); } catch { return null; } };
-  const S = { screen: 'ruta', data: load() || L.emptyData(), quiz: null, res: null, lt: 0, lc: 0 };
+  const S = { screen: 'ruta', data: load() || L.emptyData(), quiz: null, res: null, lt: 0, lc: 0, cat: 'todas', open: null };
   const save = (data) => {
     S.data = data;
     try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { notify('No se pudo guardar el progreso en este equipo.', 'error'); }
@@ -37,13 +37,25 @@
   const startTopic = (t) => begin('topic', t, L.topicIds(QS, t), 10, TOPICS[t].name);
   const startSim = () => begin('sim', null, QS.map((_, i) => i), L.SIM_N, 'Simulacro');
   const startRepaso = () => { const ids = L.dueIds(S.data, QS.length); ids.length ? begin('repaso', null, ids, 20, 'Repaso') : go('repaso'); };
+  const CATS = { peligro: 'Peligro', prohibicion: 'Prohibición', obligacion: 'Obligación', indicacion: 'Indicación', prioridad: 'Prioridad' };
+  // Adivina la señal: preguntas generadas al vuelo con distractores de la misma categoría; no se guardan en el progreso.
+  function startSigns() {
+    const pool = L.shuffle(SIGNS), n = Math.min(10, pool.length);
+    const qs = pool.slice(0, n).map((s, i) => {
+      const bad = L.shuffle(SIGNS.filter((x) => x.c === s.c && x.name !== s.name)).slice(0, 2);
+      const o = L.shuffle([s.name, ...bad.map((x) => x.name)]);
+      return { id: i, t: -1, q: '¿Qué señal es esta?', img: s.svg, o, a: o.indexOf(s.name), e: `${s.name}: ${s.m}` };
+    });
+    set({ screen: 'quiz', quiz: { kind: 'senales', t: null, title: 'Adivina la señal', qs, i: 0, ans: qs.map(() => null), start: Date.now(), confirm: false } });
+  }
+  const startFallos = () => { const ids = S.data.wrong.filter((id) => QS[id]); if (ids.length) begin('repaso', null, ids, 20, 'Mis fallos'); };
   const lesson = (t) => set({ screen: 'lesson', lt: t, lc: 0 });
 
   function pick(k) {
     const z = S.quiz, q = z.qs[z.i], ans = z.ans.slice();
     if (z.kind !== 'sim') {
       if (ans[z.i] !== null) return;
-      const nd = clone(); L.record(nd, q.id, q.t, k === q.a); save(nd);
+      if (z.kind !== 'senales') { const nd = clone(); L.record(nd, q.id, q.t, k === q.a); save(nd); }
       say((k === q.a ? 'Correcto. ' : 'Incorrecto. ') + q.e);
     }
     ans[z.i] = k;
@@ -61,7 +73,7 @@
   function exportData() {
     // data: y no blob: (la sesión de la herramienta solo deja pasar file:, data: y devtools:)
     const a = h('a', { href: 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(S.data, null, 1)),
-      download: 'carne-progreso-' + new Date().toISOString().slice(0, 10) + '.json' });
+      download: 'carnet-progreso-' + new Date().toISOString().slice(0, 10) + '.json' });
     document.body.append(a); a.click(); a.remove();
   }
   $('imp').addEventListener('change', async (e) => {
@@ -69,7 +81,7 @@
     if (!f) return;
     let d = null;
     try { d = L.norm(JSON.parse(await f.text())); } catch { /* d = null */ }
-    if (!d) return notify('El archivo no es un progreso válido de Carné.', 'error');
+    if (!d) return notify('El archivo no es un progreso válido de Carnet.', 'error');
     if (await ask({ title: '¿Sustituir tu progreso?', text: 'Se cambiará tu progreso actual por el del archivo. No se puede deshacer.', ok: 'Sustituir' })) {
       save(d); render(); notify('Progreso importado.');
     }
@@ -98,13 +110,13 @@
     const streak = L.streakNow(d), due = L.dueIds(d, QS.length).length;
     const hero = nextT
       ? { title: (done === 0 ? 'Empieza: ' : '') + (nextT.id + 1) + '. ' + nextT.name, desc: 'Lee 4-5 tarjetas cortas y haz un test de 10 preguntas. Unos 5 minutos.', btn: 'Empezar tema', act: () => lesson(nextT.id) }
-      : { title: '¡Listo para el simulacro!', desc: 'Has dominado los 10 temas. Haz simulacros hasta aprobar 3 seguidos.', btn: 'Hacer simulacro', act: startSim };
+      : { title: '¡Listo para el simulacro!', desc: 'Has dominado los ' + TOPICS.length + ' temas. Haz simulacros hasta aprobar 3 seguidos.', btn: 'Hacer simulacro', act: startSim };
     return [
       h('section', { class: 'panel hero' }, h('h3', { text: 'Tu siguiente paso' }), h('h2', { text: hero.title }), h('p', { class: 'sub', text: hero.desc }),
         h('div', { class: 'row' }, btn('btn small', hero.btn, hero.act, { 'data-focus': true }),
           streak ? h('span', { class: 'pill streak', text: 'Racha: ' + days(streak) }) : null,
           due ? btn('mini-btn on', due + ' para repasar hoy', () => go('repaso')) : null)),
-      h('div', { class: 'panel-head' }, h('h2', { text: 'Los 10 temas' }), h('span', { class: 'sub', text: done + ' de 10 dominados' })),
+      h('div', { class: 'panel-head' }, h('h2', { text: 'Los ' + TOPICS.length + ' temas' }), h('span', { class: 'sub', text: done + ' de ' + TOPICS.length + ' dominados' })),
       h('div', { class: 'topics' }, TOPICS.map((t) => {
         const b = d.best[t.id], m = L.mastered(d, t.id);
         return h('button', { type: 'button', class: 'topic' + (m ? ' done' : ''), onclick: () => lesson(t.id) },
@@ -161,8 +173,8 @@
       : r.kind === 'topic' ? (r.pass ? 'Tema dominado. Pasa al siguiente.' : `Necesitas ${L.TH} aciertos. Relee la lección y repite.`)
         : (r.pass ? 'Sin fallos. Volverán cuando toque repasarlas.' : 'Las falladas vuelven a la caja 1 y se repasan hoy otra vez.');
     const word = r.kind === 'topic' ? (r.pass ? 'Dominado' : 'Sigue practicando') : r.kind === 'sim' ? (r.pass ? 'Aprobado' : 'Suspenso') : (r.pass ? 'Perfecto' : 'Sigue repasando');
-    const primary = () => (r.kind === 'topic' ? (r.pass && nx ? lesson(r.t + 1) : startTopic(r.t)) : r.kind === 'sim' ? startSim() : startRepaso());
-    const secondary = () => (r.kind === 'topic' ? (r.pass ? go('ruta') : lesson(r.t)) : r.kind === 'sim' ? go('repaso') : go('ruta'));
+    const primary = () => (r.kind === 'senales' ? startSigns() : r.kind === 'topic' ? (r.pass && nx ? lesson(r.t + 1) : startTopic(r.t)) : r.kind === 'sim' ? startSim() : startRepaso());
+    const secondary = () => (r.kind === 'senales' ? go('senales') : r.kind === 'topic' ? (r.pass ? go('ruta') : lesson(r.t)) : r.kind === 'sim' ? go('repaso') : go('ruta'));
     return [
       h('section', { class: 'panel result' }, h('span', { class: 'pill badge ' + (r.pass ? 'ok' : 'ko'), text: word }),
         h('b', { class: 'score', text: `${r.score}/${r.total}` }), h('p', { class: 'sub', text: msg }),
@@ -195,7 +207,23 @@
         h('div', { class: 'stat' }, h('span', { class: 'stat-label', text: 'Fallos pendientes' }), h('b', { text: String(wc) }))),
       h('section', { class: 'panel' },
         h('p', { class: 'note-info', text: due ? 'Cada acierto sube la pregunta de caja y la aleja (1, 3, 7 y 14 días); un fallo la devuelve al principio.' : 'Nada pendiente para hoy. Las preguntas que falles aparecerán aquí.' }),
-        due ? h('div', { class: 'row' }, btn('btn small', 'Repasar ahora' + (due > 20 ? ' (20)' : ''), startRepaso, { 'data-focus': true })) : null),
+        h('div', { class: 'row' }, due ? btn('btn small', 'Repasar ahora' + (due > 20 ? ' (20)' : ''), startRepaso, { 'data-focus': true }) : null,
+          wc ? btn('btn small ghost', 'Practicar mis fallos' + (wc > 20 ? ' (20)' : ''), startFallos, due ? {} : { 'data-focus': true }) : null)),
+    ];
+  }
+
+  function senalesView() {
+    const list = S.cat === 'todas' ? SIGNS : SIGNS.filter((x) => x.c === S.cat);
+    return [
+      h('section', { class: 'panel' }, h('p', { class: 'note-info', text: 'Toca una señal para ver qué significa. Después ponte a prueba.' }),
+        h('div', { class: 'row' }, ['todas', ...Object.keys(CATS)].map((c) => btn('mini-btn' + (S.cat === c ? ' on' : ''), c === 'todas' ? 'Todas' : CATS[c], () => set({ cat: c, open: null }), { 'aria-pressed': String(S.cat === c) })),
+          btn('btn small push-left', 'Adivina la señal', startSigns, { 'data-focus': true }))),
+      h('div', { class: 'signs' }, list.map((x) => {
+        const img = h('div', { class: 'simg', 'aria-hidden': 'true' }); img.innerHTML = x.svg; // SVG propio del catálogo
+        const on = S.open === x.name;
+        return h('button', { type: 'button', class: 'sign' + (on ? ' open' : ''), 'aria-expanded': String(on), onclick: () => set({ open: on ? null : x.name }) },
+          img, h('b', { text: x.name }), h('small', { text: CATS[x.c] + (x.code ? ' · ' + x.code : '') }), on ? h('p', { text: x.m }) : null);
+      })),
     ];
   }
 
@@ -207,7 +235,7 @@
         h('div', { class: 'stat accent' }, h('span', { class: 'stat-label', text: 'Simulacros aprobados' }), h('b', { text: `${sims.filter((x) => x.p).length} de ${sims.length}` }),
           h('small', { text: sims.length ? `Último: ${last.s}/30` : 'Todavía sin simulacros' })),
         h('div', { class: 'stat' }, h('span', { class: 'stat-label', text: 'Racha' }), h('b', { text: String(streak) }), h('small', { text: streak ? days(streak) : 'Practica hoy para empezarla' })),
-        h('div', { class: 'stat' }, h('span', { class: 'stat-label', text: 'Temas dominados' }), h('b', { text: TOPICS.filter((t) => L.mastered(d, t.id)).length + ' de 10' }))),
+        h('div', { class: 'stat' }, h('span', { class: 'stat-label', text: 'Temas dominados' }), h('b', { text: TOPICS.filter((t) => L.mastered(d, t.id)).length + ' de ' + TOPICS.length }))),
       weak.length ? h('section', { class: 'panel hero' }, h('h3', { text: 'Refuerza esto' }),
         weak.map((t) => h('div', { class: 'panel-head' }, h('span', { text: `${t.name} · ${L.pct(d, t.id)}%` }), btn('mini-btn', 'Ir a la lección', () => lesson(t.id))))) : null,
       h('section', { class: 'panel' }, h('h2', { text: 'Por temas' }), TOPICS.map((t) => {
@@ -224,14 +252,14 @@
   }
 
   // ---------- Pintado ----------
-  const VIEWS = { ruta, lesson: lessonView, quiz: quizView, result: resultView, sim: simView, repaso: repasoView, prog: progView };
+  const VIEWS = { ruta, lesson: lessonView, quiz: quizView, result: resultView, sim: simView, repaso: repasoView, senales: senalesView, prog: progView };
   let lastKey = '';
   function render(focus) {
     const s = S, z = s.quiz, r = s.res;
     const nav = { quiz: z ? (z.kind === 'topic' ? 'ruta' : z.kind) : '', result: r ? (r.kind === 'topic' ? 'ruta' : r.kind) : '', lesson: 'ruta' }[s.screen] || s.screen;
-    const titles = { ruta: 'Tu ruta al carné B', lesson: TOPICS[s.lt].name, quiz: z ? z.title : '', result: 'Resultado', sim: 'Simulacro de examen', repaso: 'Repaso espaciado', prog: 'Tu progreso' };
+    const titles = { ruta: 'Tu ruta al carnet B', lesson: TOPICS[s.lt].name, quiz: z ? z.title : '', result: 'Resultado', sim: 'Simulacro de examen', senales: 'Señales de tráfico', repaso: 'Repaso espaciado', prog: 'Tu progreso' };
     $('viewTitle').textContent = titles[s.screen];
-    $('viewEyebrow').textContent = s.screen === 'lesson' ? `Tema ${s.lt + 1} de 10` : 'Permiso B · España';
+    $('viewEyebrow').textContent = s.screen === 'lesson' ? `Tema ${s.lt + 1} de ${TOPICS.length}` : 'Permiso B · España';
     for (const b of $('nav').querySelectorAll('button')) {
       const on = b.dataset.view === nav;
       b.classList.toggle('active', on);

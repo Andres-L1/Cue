@@ -1,4 +1,4 @@
-// Carné: lógica pura (Leitner, racha, % por tema, selección de preguntas, evaluación). Sin DOM: sirve al renderer y a los tests.
+// Carnet: lógica pura (Leitner, racha, % por tema, selección de preguntas, evaluación). Sin DOM: sirve al renderer y a los tests.
 (function (root) {
   const TH = 8;             // aciertos de 10 para dar un tema por dominado
   const LIM = 30 * 60000;   // simulacro: 30 min
