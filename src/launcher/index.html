@@ -16,21 +16,24 @@
         <span class="tag">Launcher</span>
       </header>
 
-      <p class="label">Herramientas</p>
-      <nav id="tools" class="tools" aria-label="Herramientas"></nav>
+      <p id="toolsLabel" class="label">Tus herramientas</p>
+      <nav id="tools" class="tools" aria-labelledby="toolsLabel"></nav>
 
       <div class="soon" aria-hidden="true"><i></i>Más herramientas, pronto</div>
-      <nav class="links" aria-label="Enlaces">
-        <button id="lSite" class="link" type="button">chedex.app<svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span class="sr">(se abre en el navegador)</span></button>
-        <button id="lCopy" class="link" type="button">Copia en la nube<svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span class="sr">(se abre en el navegador)</span></button>
-        <button id="lNews" class="link" type="button">Novedades</button>
-      </nav>
-      <p id="acc" class="acc" data-tone="bad"><i aria-hidden="true"></i><span id="accText">Comprobando acceso…</span><small id="accWhen"></small></p>
-      <footer class="foot"><span>Un proyecto de TopChess</span><span id="ver"></span><span id="updState" class="upd-state" hidden></span></footer>
-      <button id="profileBtn" class="tool profile-btn" type="button">
-        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>
-        <span><b>Perfil</b><small id="profileUser">Sin vincular</small></span>
-      </button>
+      <!-- Pie fijo: solo la lista de herramientas hace scroll; aquí nada tiene altura fija. -->
+      <div class="side-foot">
+        <button id="profileBtn" class="tool profile-btn" type="button">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>
+          <span class="txt"><b>Perfil</b><small id="profileUser">Sin vincular</small></span>
+        </button>
+        <p id="acc" class="acc" data-tone="bad"><i aria-hidden="true"></i><span id="accText">Comprobando acceso…</span><small id="accWhen"></small></p>
+        <nav class="links" aria-label="Enlaces">
+          <button id="lSite" class="link" type="button">chedex.app<svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span class="sr">(se abre en el navegador)</span></button>
+          <button id="lCopy" class="link" type="button">Copia en la nube<svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span class="sr">(se abre en el navegador)</span></button>
+          <button id="lNews" class="link" type="button">Novedades</button>
+        </nav>
+        <footer class="foot"><span>Un proyecto de TopChess</span><span id="ver"></span><span id="updState" class="upd-state" role="status" hidden></span></footer>
+      </div>
     </aside>
 
     <main class="stage">

@@ -61,4 +61,20 @@ for (const n of NOVEDADES) {
   assert.ok(!/carn[eé]/i.test(n.titulo), 'Carné aún no está publicada');
 }
 
+// Grupos de la barra lateral: Contenido, Profesores y, al final, Herramientas (solo admin) con los manifiestos reales.
+const tools = require('../src/tools');
+const groups = (role) => [...new Set(tools.list(role).map((m) => L.GROUPS[L.groupOf(m)].label))];
+assert.deepStrictEqual(groups('admin'), ['Contenido', 'Profesores', 'Herramientas']);
+assert.deepStrictEqual(groups('profesor'), ['Profesores']);
+assert.deepStrictEqual(groups('cliente'), ['Contenido']);
+assert.strictEqual(L.GROUPS[L.groupOf(tools.list('admin').find((m) => m.id === 'carne'))].label, 'Herramientas', 'Carné fuera de Profesores');
+assert.strictEqual(L.groupOf({}), 2, 'sin roles: grupo final');
+
+// Novedades 1.8.1: la primera (destacada) es de la versión actual del paquete y se muestra a quien venía de 1.8.0.
+const pkg = require('../package.json');
+assert.strictEqual(NOVEDADES[0].version, pkg.version);
+assert.strictEqual(L.shouldShowNews('1.8.0', pkg.version, NOVEDADES), true);
+assert.strictEqual(L.shouldShowNews(pkg.version, pkg.version, NOVEDADES), false);
+assert.ok(NOVEDADES.some((n) => n.version === '1.8.0'), 'se conservan las de 1.8.0');
+
 console.log('launcher-logic: OK');

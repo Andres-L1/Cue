@@ -120,11 +120,9 @@
     });
   }
 
-  const GROUPS = [['cliente', 'Contenido'], ['profesor', 'Profesores']];
-  const groupOf = (t) => (t.roles || []).includes('cliente') ? 0 : 1;
-
   function build() {
     current = 0;
+    tools.sort((a, b) => L.groupOf(a) - L.groupOf(b)); // estable: ↑/↓ y la numeración siguen el orden que se ve
     const buttons = tools.map((t, i) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'tool'; b.dataset.i = i;
@@ -136,10 +134,11 @@
       b.addEventListener('dblclick', launch);
       return b;
     });
-    // Con una sola categoría (cliente o profesor) no hace falta título; el admin ve las dos separadas.
+    // Con una sola categoría no hace falta título; el admin ve Contenido, Profesores y Herramientas (solo admin).
+    const groupOf = L.groupOf;
     const used = new Set(tools.map(groupOf));
     const nodes = [];
-    GROUPS.forEach(([, label], g) => {
+    L.GROUPS.forEach(({ label }, g) => {
       if (!used.has(g)) return;
       if (used.size > 1) { const h = document.createElement('p'); h.className = 'group'; h.textContent = label; nodes.push(h); }
       tools.forEach((t, i) => { if (groupOf(t) === g) nodes.push(buttons[i]); });

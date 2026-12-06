@@ -52,7 +52,15 @@
   // Novedades: se muestran una vez cuando la versión instalada no es la última vista.
   const shouldShowNews = (seen, version, entries) => Boolean(version && entries && entries.length && seen !== version);
 
-  const api = { cta, verLine, updLine, sizeText, progressText, ago, accessView, shouldShowNews };
+  // Grupos de la barra lateral, en orden: lo de clientes, lo de profesores y, al final, lo que solo ve el admin.
+  const GROUPS = [
+    { label: 'Contenido', test: (r) => r.includes('cliente') },
+    { label: 'Profesores', test: (r) => r.includes('profesor') },
+    { label: 'Herramientas', test: () => true },
+  ];
+  const groupOf = (t) => GROUPS.findIndex((g) => g.test(t.roles || []));
+
+  const api = { GROUPS, groupOf, cta, verLine, updLine, sizeText, progressText, ago, accessView, shouldShowNews };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LauncherLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);
