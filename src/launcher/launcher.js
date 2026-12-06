@@ -5,16 +5,51 @@
   let current = 0;
   let locked = true;
   let role = null, listSeq = 0;
+  const L = window.LauncherLogic;
+  let version = '', upd = '', reason = 'none', phase = 'idle', launchErr = '';
+  let access = null; // último estado de acceso recibido
+
+  const VIEWS = ['detail', 'empty', 'profile', 'news'];
+  const view = (name) => VIEWS.forEach((v) => { $(v).hidden = v !== name; });
+  // Herramienta activa: aria-current y tabindex itinerante (solo ella entra en el orden de Tab; ↑/↓ mueven).
+  function markActive(i) {
+    nav.querySelectorAll('.tool').forEach((b) => {
+      const on = Number(b.dataset.i) === i;
+      b.classList.toggle('active', on);
+      b.tabIndex = on || (i < 0 && b.dataset.i === '0') ? 0 : -1;
+      if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+  }
+  // Botón principal y línea de motivo: un único sitio que decide qué se ve.
+  function paintCta() {
+    const c = L.cta({ locked, reason, phase, error: launchErr, version, upd });
+    $('launchLbl').textContent = c.label;
+    $('launch').querySelector('.arrow').hidden = !c.arrow;
+    $('launch').dataset.action = c.action;
+    $('why').dataset.tone = c.tone;
+    $('whyText').textContent = c.line;
+  }
+  function paintFoot() {
+    $('ver').textContent = L.verLine(version, upd);
+    $('updState').textContent = L.updLine(upd);
+    $('updState').hidden = !L.updLine(upd);
+  }
+  function paintAccess() {
+    if (!access) return;
+    const a = L.accessView(access, Date.now());
+    $('acc').dataset.tone = a.tone;
+    $('accText').textContent = a.text;
+    $('accWhen').textContent = a.when;
+  }
 
   function show(i) {
     current = i;
     const t = tools[i];
-    nav.querySelectorAll('.tool').forEach((b) => b.classList.toggle('active', Number(b.dataset.i) === i));
+    markActive(i);
     $('profileBtn').classList.remove('active');
-    $('profile').hidden = true;
-    $('empty').hidden = true;
-    $('detail').hidden = false;
-    $('launchError').hidden = true;
+    view('detail');
+    if (phase === 'error') { phase = 'idle'; launchErr = ''; }
+    paintCta();
     $('dKicker').textContent = `Herramienta ${String(i + 1).padStart(2, '0')}`;
     $('dName').textContent = t.name;
     $('dTagline').textContent = t.tagline;
@@ -36,22 +71,52 @@
   }
 
   function showProfile() {
-    nav.querySelectorAll('.tool').forEach((b) => b.classList.remove('active'));
+    markActive(-1);
     $('profileBtn').classList.add('active');
-    $('detail').hidden = true;
-    $('empty').hidden = true;
-    $('profile').hidden = false;
+    view('profile');
     if (locked) $('pCode').focus();
+  }
+
+  const NEWS_SEEN = 'chedex.novedadesVistas';
+  const fecha = (iso) => ChedexUI.fmt.date(iso);
+  function showNews() {
+    const [top, ...rest] = window.NOVEDADES;
+    markActive(-1);
+    $('profileBtn').classList.remove('active');
+    $('nVer').textContent = ` · v${top.version}`;
+    $('nTag').textContent = top.etiqueta;
+    $('nHead').textContent = top.titulo;
+    $('nDate').textContent = fecha(top.fecha);
+    $('nDate').dateTime = top.fecha;
+    $('nList').replaceChildren(...rest.map((n) => ChedexUI.h('li', null,
+      ChedexUI.h('span', { class: 'news-tag', text: n.etiqueta }), ChedexUI.h('span', { text: n.titulo }),
+      ChedexUI.h('time', { datetime: n.fecha, text: fecha(n.fecha) }))));
+    view('news');
+    try { localStorage.setItem(NEWS_SEEN, version); } catch { /* sin almacenamiento: se volverá a mostrar */ }
+  }
+  // Una vez tras cambiar de versión, y solo con acceso (sin acceso manda el Perfil).
+  function maybeNews() {
+    let seen = null;
+    try { seen = localStorage.getItem(NEWS_SEEN); } catch { /* idem */ }
+    if (!locked && L.shouldShowNews(seen, version, window.NOVEDADES)) showNews();
+  }
+  function leaveNews() {
+    if (tools.length) show(current);
+    else view('empty');
   }
 
   // Enter, doble clic e «Iniciar» comparten el botón: busy evita abrir dos veces mientras se espera.
   function launch() {
-    if (locked || !tools[current]) return;
-    const err = $('launchError'), id = tools[current].id;
+    if (locked) return showProfile(); // «Vincular cuenta»
+    if (!tools[current]) return;
+    const i = current, id = tools[i].id;
     return ChedexUI.busy($('launch'), async () => {
-      err.hidden = true;
+      phase = 'busy'; launchErr = ''; paintCta();
       const r = await window.launcher.launch(id).catch(() => ({ error: 'No se ha podido abrir la herramienta. Reinicia el launcher e inténtalo de nuevo.' }));
-      if (r && r.error) { err.textContent = r.error; err.hidden = false; }
+      const err = (r && r.error) || '';
+      // Si mientras tanto se eligió otra herramienta, el error no es suyo.
+      phase = err && i === current ? 'error' : 'idle'; launchErr = phase === 'error' ? err : '';
+      paintCta();
     });
   }
 
@@ -80,39 +145,43 @@
       tools.forEach((t, i) => { if (groupOf(t) === g) nodes.push(buttons[i]); });
     });
     nav.replaceChildren(...nodes);
-    if (!$('profile').hidden) return;
+    markActive(-1);
+    if (!$('profile').hidden || !$('news').hidden) return;
     if (tools.length) show(0);
-    else { $('detail').hidden = true; $('empty').hidden = false; } // rol sin herramientas
+    else view('empty'); // rol sin herramientas
   }
 
   $('launch').addEventListener('click', launch);
   window.addEventListener('keydown', (e) => {
-    if (!tools.length || locked || !$('profile').hidden || !$('upgate').hidden) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); show(Math.min(tools.length - 1, current + 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); show(Math.max(0, current - 1)); }
-    else if (e.key === 'Enter' && document.activeElement.id !== 'launch') launch();
+    if (!tools.length || locked || !$('profile').hidden || !$('news').hidden || !$('upgate').hidden) return;
+    const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (move) {
+      e.preventDefault();
+      show(Math.max(0, Math.min(tools.length - 1, current + move)));
+      if (nav.contains(document.activeElement)) nav.querySelector(`.tool[data-i="${current}"]`).focus();
+    } else if (e.key === 'Enter' && document.activeElement.id !== 'launch') launch();
   });
 
   $('updBtn').addEventListener('click', () => window.launcher.installUpdate());
   $('upClose').addEventListener('click', () => { $('upgate').hidden = true; });
   // Actualización obligatoria: capa sin «más tarde»; si falla, se ve el error y se puede cerrar (la app vuelve a ser usable).
-  const foot = document.querySelector('.foot').firstChild, footText = foot.textContent;
-  const UPD_ERROR = 'No se pudo actualizar. Se reintentará más tarde.';
   window.launcher.onUpdate((s) => {
     const gate = $('upgate'), btn = $('updBtn'), prog = $('upProg'), close = $('upClose');
     gate.hidden = !['available', 'downloading', 'error'].includes(s.state);
-    foot.textContent = s.state === 'error' ? UPD_ERROR : footText;
+    upd = s.state; paintFoot(); paintCta();
     prog.hidden = s.state !== 'downloading';
     close.hidden = s.state !== 'error';
     if (s.state === 'available') {
       $('upTitle').textContent = `Hay una versión nueva (v${s.version})`;
-      $('upText').textContent = 'Actualiza para seguir usando el Launcher. Se reiniciará solo.';
+      const size = L.sizeText(s.size); // solo si el servidor de actualizaciones lo indica
+      $('upText').textContent = `Actualiza para seguir usando el Launcher. Se reiniciará solo.${size ? ` Descarga: ${size}.` : ''}`;
       btn.hidden = false;
       btn.focus();
     } else if (s.state === 'downloading') {
       btn.hidden = true;
       prog.value = s.percent || 0;
-      $('upText').textContent = `Descargando… ${s.percent}%`;
+      const p = L.progressText(s);
+      $('upText').textContent = `Descargando… ${s.percent || 0}%${p ? ` · ${p}` : ''}`;
     } else if (s.state === 'error') {
       btn.hidden = true;
       $('upTitle').textContent = 'No se pudo actualizar';
@@ -120,7 +189,7 @@
       close.focus();
     }
   });
-  window.launcher.version().then((v) => { $('ver').textContent = 'v' + v; });
+  window.launcher.version().then((v) => { version = v; paintFoot(); paintCta(); maybeNews(); });
 
   // La lista depende del rol: se pide al empezar y cada vez que el rol cambia (sin reiniciar).
   function loadTools() {
@@ -135,7 +204,11 @@
     offline: 'No se puede comprobar tu acceso desde hace tiempo. Conéctate a internet y vuelve a intentarlo.',
   };
   function render(s) {
+    const wasLocked = locked;
     locked = s.state !== 'ok';
+    reason = s.reason || 'none';
+    access = { ...access, ...s }; // los avisos de cambio no traen lastCheck: se conserva el último
+    paintAccess();
     if (s.role !== role) { role = s.role; loadTools(); }
     const user = s.username ? `@${s.username}` : '';
     $('profileUser').textContent = user || 'Sin vincular';
@@ -145,9 +218,8 @@
     $('cloud').hidden = locked;
     if (!locked) cloudStatus();
     $('pForm').hidden = !locked;
-    $('launch').disabled = locked;
-    $('lockNote').hidden = !locked;
-    $('keysHint').hidden = locked;
+    paintCta();
+    if (wasLocked && !locked) maybeNews();
     if (locked) {
       $('pText').textContent = REASONS[s.reason] || REASONS.none;
       $('pError').hidden = true;
@@ -170,12 +242,13 @@
     note.textContent = 'Comprobando…'; note.hidden = false;
     const r = await window.launcher.access.refresh();
     $('pRefresh').disabled = false;
+    refreshAccess();
     note.textContent = r === 'valid' ? 'Acceso actualizado.' : r === 'invalid' ? '' : 'No se ha podido conectar con Chedex. Se mantiene tu acceso anterior.';
     note.hidden = !note.textContent;
   });
   // Por si la comprobación automática falla. Si hay versión nueva, la capa de actualización aparece sola (update:status).
   const UPD = {
-    available: (r) => `Hay una versión nueva (v${r.version}).`, none: () => `Ya tienes la última versión (v${$('ver').textContent.replace(/^v/, '')}).`,
+    available: (r) => `Hay una versión nueva (v${r.version}).`, none: () => `Ya tienes la última versión (v${version}).`,
     downloading: () => 'Ya se está descargando una actualización.', dev: () => 'En modo desarrollo no hay actualizaciones.',
     error: () => 'No se ha podido comprobar. Revisa tu conexión a internet e inténtalo de nuevo.',
   };
@@ -185,6 +258,7 @@
     const r = await window.launcher.checkUpdate().catch(() => ({ state: 'error' }));
     btn.disabled = false;
     note.textContent = (UPD[r && r.state] || UPD.error)(r || {});
+    if (r && r.state === 'none') { upd = 'none'; paintFoot(); paintCta(); }
   });
   // Copia en la nube: la contraseña no se guarda; el código de copia (distinto del del launcher) se queda en el proceso principal.
   const cloud = window.launcher.cloud;
@@ -289,6 +363,13 @@
     });
   });
   $('profileBtn').addEventListener('click', showProfile);
+  $('lSite').addEventListener('click', () => window.launcher.access.openSite());
+  $('lCopy').addEventListener('click', () => cloud.openSite());
+  $('lNews').addEventListener('click', showNews);
+  $('nClose').addEventListener('click', leaveNews);
+  // «comprobado hace X»: se relee el estado (las comprobaciones sin cambios no avisan) y se refresca el texto.
+  const refreshAccess = () => window.launcher.access.status().then((s) => { access = { ...access, ...s }; paintAccess(); });
+  setInterval(refreshAccess, 60 * 1000);
   window.launcher.access.onChange(render);
   window.launcher.access.status().then(render);
 })();

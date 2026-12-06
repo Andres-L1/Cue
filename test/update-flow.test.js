@@ -22,13 +22,19 @@ const assert = require('assert');
   let t = make();
   t.up.emit('update-available', { version: '1.2.0' });
   assert.deepStrictEqual(t.sent, [{ state: 'available', version: '1.2.0' }]);
+  t = make(); // tamaño del instalador solo si latest.yml lo trae
+  t.up.emit('update-available', { version: '1.2.0', files: [{ url: 'x.blockmap', size: 9 }, { url: 'Chedex-Setup-1.2.0.exe', size: 84000000 }] });
+  assert.deepStrictEqual(t.sent, [{ state: 'available', version: '1.2.0', size: 84000000 }]);
+  t = make();
+  t.up.emit('update-available', { version: '1.2.0', files: [{ url: 'Chedex-Setup-1.2.0.exe' }] });
+  assert.deepStrictEqual(t.sent, [{ state: 'available', version: '1.2.0' }]);
 
   t = make();
   t.flow.install();
   assert.strictEqual(t.up.calls.download, 1);
   assert.deepStrictEqual(t.last(), { state: 'downloading', percent: 0 });
-  t.up.emit('download-progress', { percent: 41.6 });
-  assert.deepStrictEqual(t.last(), { state: 'downloading', percent: 42 });
+  t.up.emit('download-progress', { percent: 41.6, transferred: 4160, total: 10000, bytesPerSecond: 500 });
+  assert.deepStrictEqual(t.last(), { state: 'downloading', percent: 42, transferred: 4160, total: 10000, bytesPerSecond: 500 });
   t.up.emit('update-downloaded', { version: '1.2.0' });
   assert.strictEqual(t.up.calls.quit, 1);
 

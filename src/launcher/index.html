@@ -20,7 +20,13 @@
       <nav id="tools" class="tools" aria-label="Herramientas"></nav>
 
       <div class="soon" aria-hidden="true"><i></i>Más herramientas, pronto</div>
-      <footer class="foot">Un proyecto de TopChess<span id="ver"></span></footer>
+      <nav class="links" aria-label="Enlaces">
+        <button id="lSite" class="link" type="button">chedex.app<svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span class="sr">(se abre en el navegador)</span></button>
+        <button id="lCopy" class="link" type="button">Copia en la nube<svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span class="sr">(se abre en el navegador)</span></button>
+        <button id="lNews" class="link" type="button">Novedades</button>
+      </nav>
+      <p id="acc" class="acc" data-tone="bad"><i aria-hidden="true"></i><span id="accText">Comprobando acceso…</span><small id="accWhen"></small></p>
+      <footer class="foot"><span>Un proyecto de TopChess</span><span id="ver"></span><span id="updState" class="upd-state" hidden></span></footer>
       <button id="profileBtn" class="tool profile-btn" type="button">
         <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>
         <span><b>Perfil</b><small id="profileUser">Sin vincular</small></span>
@@ -37,10 +43,8 @@
           <ul id="dFeatures" class="features"></ul>
           <div id="dKeys" class="keys"></div>
           <div class="cta">
-            <button id="launch" class="btn" type="button">Iniciar <span class="arrow">↗</span></button>
-            <span id="keysHint" class="hint"><kbd>Enter</kbd> para iniciar · <kbd>↑</kbd><kbd>↓</kbd> para moverte</span>
-            <span id="lockNote" class="gate-error" hidden>Vincula tu cuenta en Perfil</span>
-            <span id="launchError" class="gate-error" role="alert" hidden></span>
+            <button id="launch" class="btn" type="button" aria-keyshortcuts="Enter" aria-describedby="why"><span id="launchLbl">Iniciar</span> <span class="arrow" aria-hidden="true">↗</span></button>
+            <p id="why" class="why" data-tone="ok" role="status" aria-live="polite"><i aria-hidden="true"></i><span id="whyText"></span></p>
           </div>
         </div>
         <div id="dPreview" class="preview" aria-hidden="true"></div>
@@ -51,6 +55,16 @@
           <p class="eyebrow"><i></i>Herramientas</p>
           <h1>No hay herramientas para tu cuenta</h1>
           <p class="desc">Tu cuenta todavía no tiene herramientas asignadas. Si crees que es un error, escríbenos.</p>
+        </div>
+      </section>
+
+      <section id="news" class="detail" aria-labelledby="nTitle" hidden>
+        <div class="copy">
+          <p class="eyebrow"><i></i>Novedades<span id="nVer"></span></p>
+          <h1 id="nTitle">Novedades de esta versión</h1>
+          <article class="news-card"><span id="nTag" class="news-tag"></span><h2 id="nHead"></h2><time id="nDate"></time></article>
+          <ul id="nList" class="news-list"></ul>
+          <div class="cta"><button id="nClose" class="btn" type="button">Seguir <span class="arrow" aria-hidden="true">→</span></button></div>
         </div>
       </section>
 
@@ -71,7 +85,7 @@
             <p id="pError" class="gate-error" role="alert" hidden></p>
             <div class="cta">
               <button id="pLink" class="btn" type="submit">Vincular</button>
-              <button id="pSite" class="gate-link" type="button">Conseguir mi código en chedex.app</button>
+              <button id="pSite" class="gate-link" type="button">Conseguir mi código en chedex.app<span class="sr"> (se abre en el navegador)</span></button>
             </div>
           </form>
           <div class="cta">
@@ -89,7 +103,7 @@
               <input id="cCode" class="gate-input" type="text" autocomplete="off" spellcheck="false" placeholder="Código de copia">
               <div class="cta">
                 <button id="cLink" class="btn" type="button">Vincular</button>
-                <button id="cSite" class="gate-link" type="button">chedex.app/copia</button>
+                <button id="cSite" class="gate-link" type="button">chedex.app/copia<span class="sr"> (se abre en el navegador)</span></button>
               </div>
             </div>
             <div id="cPairWait" class="copy cloud-code" role="status" aria-live="polite" hidden>
@@ -134,6 +148,8 @@
     </div>
   </section>
   <script src="../shared/ui.js"></script>
+  <script src="logic.js"></script>
+  <script src="novedades.js"></script>
   <script src="launcher.js"></script>
 </body>
 </html>

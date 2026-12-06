@@ -67,7 +67,7 @@ function createAccess({ file, safeStorage, send, fetchFn = fetch, now = Date.now
   }
 
   return {
-    status: () => status,
+    status: () => ({ ...status, lastCheck }), // lastCheck: última comprobación (con o sin éxito), para «comprobado hace X»
     init: async () => { load(); await recheck(); setInterval(recheck, RECHECK).unref(); },
     // al volver a la ventana, se vuelve a comprobar si ha pasado más de 1 min
     onFocus: () => { if (now() - lastCheck > 60 * 1000) recheck(); },

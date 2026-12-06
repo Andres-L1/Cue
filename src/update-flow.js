@@ -10,9 +10,15 @@ function createUpdateFlow({ autoUpdater, send }) {
     send({ state: 'error' });
   };
 
-  autoUpdater.on('update-available', (i) => { seen = { state: 'available', version: i.version }; if (!busy) send({ state: 'available', version: i.version }); });
+  autoUpdater.on('update-available', (i) => {
+    seen = { state: 'available', version: i.version };
+    if (busy) return;
+    // Tamaño del instalador si latest.yml lo trae (en Windows, el .exe); si no, no se envía.
+    const files = i.files || [], f = files.find((x) => /\.exe$/i.test(x.url)) || files[0];
+    send(f && f.size > 0 ? { state: 'available', version: i.version, size: f.size } : { state: 'available', version: i.version });
+  });
   autoUpdater.on('update-not-available', () => { seen = { state: 'none' }; if (!busy) send({ state: 'none' }); });
-  autoUpdater.on('download-progress', (p) => send({ state: 'downloading', percent: Math.round(p.percent) }));
+  autoUpdater.on('download-progress', (p) => send({ state: 'downloading', percent: Math.round(p.percent), transferred: p.transferred, total: p.total, bytesPerSecond: p.bytesPerSecond }));
   autoUpdater.on('update-downloaded', () => autoUpdater.quitAndInstall());
   autoUpdater.on('error', fail);
 

@@ -16,6 +16,9 @@
   --font: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --halo: 0 0 0 3px rgba(238,123,48,.18);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --ease: cubic-bezier(.2,.8,.2,1);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -27,7 +30,7 @@ html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text);
   padding: 15px 26px; border-radius: 14px; font: 700 16px var(--font); color: #1a1a1a;
   background: linear-gradient(180deg, #f6f4ec, var(--cream));
   box-shadow: 0 5px 0 var(--cream-edge), 0 10px 22px rgba(0,0,0,.45);
-  transition: transform .12s, box-shadow .12s;
+  transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 .btn:hover { transform: translateY(-1px); }
 .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--cream-edge), 0 4px 10px rgba(0,0,0,.4); }
@@ -91,7 +94,7 @@ progress::-webkit-progress-value { background: var(--orange); border-radius: 999
 }
 .cs-button::after {
   content: ''; position: absolute; right: 15px; top: 50%; width: 7px; height: 7px; margin-top: -6px;
-  border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s, margin .15s;
+  border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform var(--dur-base) var(--ease), margin var(--dur-base) var(--ease);
 }
 .cs-button:hover { border-color: #33363e; }
 .cs-button:focus-visible, .cs.open .cs-button { outline: none; border-color: var(--orange); box-shadow: var(--halo); }

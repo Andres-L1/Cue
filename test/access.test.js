@@ -48,6 +48,7 @@ assert.strictEqual(decide({ token: 't', result: 'error', lastOk: 0 }, NOW).state
   reply = { fail: true };
   assert.strictEqual(await acc.refresh(), 'error');
   assert.strictEqual(acc.status().role, 'profesor', 'sin red se mantiene el rol');
+  assert.ok(Date.now() - acc.status().lastCheck < 5000, 'lastCheck se actualiza al recomprobar, aunque falle');
   console.log('refresh OK');
 })();
 
