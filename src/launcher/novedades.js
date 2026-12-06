@@ -1,6 +1,7 @@
 // Novedades empaquetadas con la app (nunca se piden a la web). La primera entrada es la más reciente y sale destacada.
 (function (root) {
   const NOVEDADES = [
+    { version: '1.8.3', etiqueta: 'Mejora', titulo: 'Más preguntas y contenido en la herramienta de formación en pruebas', fecha: '2026-12-07' },
     { version: '1.8.2', etiqueta: 'Mejora', titulo: 'Más contenido y mejoras en la herramienta de formación en pruebas', fecha: '2026-12-06' },
     { version: '1.8.1', etiqueta: 'Mejora', titulo: 'La barra lateral se adapta a ventanas pequeñas y sin solapamientos', fecha: '2026-12-06' },
     { version: '1.8.0', etiqueta: 'Mejora', titulo: 'Un solo botón para iniciar: muestra «Abriendo…» y, si algo falla, permite reintentar', fecha: '2026-12-06' },
