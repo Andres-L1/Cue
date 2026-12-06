@@ -5,7 +5,7 @@ const L = require('../src/tools/carne/renderer/logic.js');
 
 // data.js y questions-extra.js son scripts de navegador (const globales): se evalúan juntos en un contexto aislado.
 const dir = path.join(__dirname, '../src/tools/carne/renderer');
-const src = ['data.js', 'questions-extra.js', 'extra-a.js', 'extra-b.js', 'senales.js'].map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+const src = ['data.js', 'questions-extra.js', 'extra-a.js', 'extra-b.js', 'extra-c.js', 'extra-d.js', 'extra-e.js', 'extra-f.js', 'senales.js'].map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 const { TOPICS, LESSONS, QS, SIGNS } = vm.runInContext(src + ';({ TOPICS, LESSONS, QS, SIGNS })', vm.createContext({}));
 
 // ---------- Banco ----------
@@ -13,7 +13,7 @@ assert.strictEqual(TOPICS.length, 14);
 assert.strictEqual(LESSONS.length, 14);
 TOPICS.forEach((t, i) => assert.strictEqual(t.id, i));
 LESSONS.forEach((l, i) => { assert.strictEqual(l.t, i); assert.ok(l.cards.length >= 3 && l.cards.every((c) => c.h && c.x), `lección ${i}`); });
-assert.ok(QS.length >= 580, `banco: ${QS.length}`);
+assert.ok(QS.length >= 780, `banco: ${QS.length}`);
 const seen = new Set();
 QS.forEach((q, i) => {
   const at = `pregunta ${i}: ${q.q}`;
